@@ -16,6 +16,7 @@ import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
 import LibraryPage from './components/library/LibraryPage';
+import LabCenter, { LabAlertBanner } from './components/lab/LabCenter';
 import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
@@ -23,7 +24,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -106,6 +107,7 @@ export default function App() {
     { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
+    { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
     { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
     { page: 'settings', label: 'navSettings', show: isOwner },
@@ -188,6 +190,7 @@ export default function App() {
               <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
                 onFinished={async () => { await loadSession(); setPage('home'); }} />
             ) : <>
+            {page === 'home' && can('lab.view') && <LabAlertBanner onOpen={() => setPage('lab')} />}
             {page === 'home' && (me.role === 'doctor'
               ? <DoctorPage me={me} rooms={rooms} onOpenPatient={openPatient} />
               : <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />)}
@@ -199,6 +202,7 @@ export default function App() {
             {page === 'patient' && patientId !== null && (
               <PatientFilePage me={me} patientId={patientId} rooms={rooms} onBack={() => setPage('home')} />
             )}
+            {page === 'lab' && (can('lab.view') || can('lab.costs')) && <LabCenter me={me} rooms={rooms} onOpenPatient={openPatient} />}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}
             {page === 'library' && me && <LibraryPage me={me} onOpenPrices={isOwner ? () => setPage('settings') : undefined} />}

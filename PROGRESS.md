@@ -10,7 +10,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | ✅ 2026-12-11 |
 | 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | ✅ 2026-12-11 |
 | 4 | Prescriptions (simple, Khaled's choice): doctor writes medicine + dose freely, allergy warning, void with reason, print | done |
-| 5 | Lab board (kanban): links, specs/shade/material, dates, cost, remakes + reasons, delay alerts, attachments, print | |
+| 5 | KOPA Smart Lab Management Center (full, Khaled's spec) | done |
 | 6 | Perio chart (6 points, bleeding, recession, mobility, comparison graph) + endo record (canals, lengths, sessions) | |
 | 7 | Timeline + filters, documented corrections (no silent edits), images side by side | |
 | 8 | Consents with on-screen signature (patient/guardian) + printable documents with logo AR/EN | |
@@ -76,3 +76,15 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 ## Price list in two languages — 2026-12-11
 - Khaled's price list (265 services, 'عربي | English' in one cell) stayed Arabic in the English interface. Services now have name_en + category_en (migration 0016, which also splits names already saved with '|'). Import splits 'عربي | English' or reads 'الاسم بالإنجليزية'/'التصنيف بالإنجليزية' columns; tatweel removed; template has the new columns; manual add/edit has the English fields.
 - English interface shows English names (when given) in the price list, doctor shares, library procedure link, library pickers, chart palette and treatment plans (+ print). Tested: import/split/re-import, migration on existing data (PostgreSQL), browser import of the real file then switch to English.
+
+## Unit 5 — KOPA Smart Lab Management Center — done 2026-12-12
+- Tables lab_orders + lab_events (migration 0017, isolation policies; attachments.lab_order_id, treatment_items.lab_order_id). Order no. LAB-000123 per clinic; device client_key makes a resend the same order.
+- Statuses draft → ready → at_lab → in_production → received → try_in → fitted, plus needs_adjustment / remake / cancelled, with undo steps. Doctor-only: approve, fit, adjustment, remake. Reception/assistants: send, production, receive, book try-in. Every move/QC/cost/stage/note/edit is an event (who, when, attempt).
+- Automation: accepting a plan prepares ONE draft per lab procedure with all its teeth (items linked, never doubled; the old 'lab_order' care task is replaced). Cancelling a plan cancels its drafts; work already at the lab gets a note. Fitting completes the linked plan items + chart marks. Due date from the lab's turnaround. Nothing is booked/cancelled automatically: try-in is suggested (day after receipt) and booked by a person; the visit is linked to the order.
+- QC at receipt and try-in (material, shade, integrity, specs, clinical; ok/not ok/n.a.), reasons with quick picks, remake with who pays + cost; attempts counted, history kept.
+- Costs: agreed (copied from the service lab cost × units, never follows price changes), actual, extra, currency; lab.costs permission only; not debts or expenses.
+- Alerts computed on request (no background jobs): late, try-in within 2 days not back, back without try-in, drafts for the doctor; home-screen banner once per visit.
+- Figures from real records: per lab and per work type — orders, avg days, on-time %, late %, remake %, reasons, total/avg cost, remake cost by responsible party; printable lab statement.
+- Interface: board (drag & drop + buttons; refused drops explain why), table (sort), calendar (due dates + try-ins), filters/search, side drawer (stepper, actions, details, stages, try-in, linked items, files incl. STL/PLY/OBJ scans checked by content, costs, timeline, notes), new-order window (patient, procedure → name/type/cost, lab, teeth from chart or whole arch, visual VITA classic/3D-Master shade guide with several shades, materials, specs, stages), patient-file Lab tab, plan items show a lab badge. Documents: work order, delivery/receipt, adjustment/remake request, status report, statement — logo, QR with the order number only, minimum patient data.
+- Permissions lab.view / lab.manage / lab.costs (accountant: costs + figures only). Offline: new lab orders go to the outbox (same key → no double).
+- Tests: test_lab (2) + affected (plans, permissions, patient file, RLS, migrations) on SQLite + PostgreSQL; migration on a DB with data. Browser: full cycle by doctor/reception/owner, drag & drop, QC, remake, try-in booking, fitting → plan + chart, prints, stats, table/calendar/search, English/dark, mobile, offline create.

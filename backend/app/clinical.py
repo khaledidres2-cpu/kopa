@@ -34,8 +34,7 @@ def prepare_before(db: Session, item: TreatmentItem, patient_id: int) -> None:
         consent = db.get(LibraryItem, data["consent_id"])
         if consent:
             add_task(db, item, patient_id, "consent", f"{consent.name}: {item.name}{where}", consent.id)
-    if data.get("needs_lab"):
-        add_task(db, item, patient_id, "lab_order", f"{item.name}{where}")
+    # lab work: a draft lab order is prepared for the whole plan (app/routers/lab.py, create_lab_drafts)
 
 
 def prepare_after(db: Session, item: TreatmentItem, patient_id: int) -> None:

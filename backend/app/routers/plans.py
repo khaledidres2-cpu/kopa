@@ -29,7 +29,8 @@ def item_view(i: TreatmentItem, english: dict[int, str] | None = None) -> dict:
             "surfaces": i.surfaces, "phase": i.phase, "priority": i.priority, "est_minutes": i.est_minutes,
             "price": str(i.price), "currency": i.currency, "note": i.note, "status": i.status,
             "finding_id": i.finding_id, "completed_at": iso(i.completed_at), "completed_by": i.completed_by,
-            "appointment_id": i.appointment_id, "cancel_reason": i.cancel_reason, "billed": i.billed}
+            "appointment_id": i.appointment_id, "cancel_reason": i.cancel_reason, "billed": i.billed,
+            "lab_order_id": i.lab_order_id}
 
 
 def english_names(db: Session, tenant_id: int, procedure_ids: set[int]) -> dict[int, str]:
@@ -293,6 +294,8 @@ def accept_plan(plan_id: int, data: Acceptance, user: User = Depends(current_use
     for item in items:
         link_or_create_finding(db, plan, item, user, now)
         prepare_before(db, item, plan.patient_id)
+    from app.routers.lab import create_lab_drafts  # local import: lab imports this module
+    create_lab_drafts(db, plan, items, user)
     audit(db, user, "plan.accept", plan.patient_id, plan_id=plan.id, note=plan.acceptance_note)
     db.commit()
     return plan_view(db, plan)
@@ -312,10 +315,24 @@ def close_plan(plan_id: int, data: Reason, user: User = Depends(current_user), d
             task.status, task.done_at, task.done_by = "dismissed", now, user.id
     plan.status = "declined" if plan.status == "proposed" else "cancelled"
     plan.closed_at = now
+    from app.routers.lab import plan_closed
+    plan_closed(db, plan, user, data.reason.strip())
     plan.notes = (plan.notes + "\n" if plan.notes else "") + data.reason.strip()
     audit(db, user, "plan.close", plan.patient_id, plan_id=plan.id, status=plan.status, reason=data.reason)
     db.commit()
     return plan_view(db, plan)
+
+
+def complete_with_chart(db: Session, item: TreatmentItem, user: User, now: datetime,
+                        appointment_id: int | None = None) -> list:
+    """Plan item done + its chart mark completed (and what it treats resolved). Shared with the lab center."""
+    resolved = []
+    if item.finding_id and (f := db.get(ToothFinding, item.finding_id)) and not f.removed_at and not f.completed_at:
+        f.status, f.completed_by, f.completed_at = "completed", user.id, now
+        f.appointment_id = appointment_id or f.appointment_id
+        resolved = after_completion(db, f, user, now)
+    complete_item(db, item, user, now, appointment_id)
+    return resolved
 
 
 class Completion(BaseModel):
@@ -339,12 +356,7 @@ def complete(item_id: int, data: Completion, user: User = Depends(current_user),
     now = datetime.now(timezone.utc)
     if data.note.strip():
         item.note = (item.note + " — " if item.note else "") + data.note.strip()
-    resolved = []
-    if item.finding_id and (f := db.get(ToothFinding, item.finding_id)) and not f.removed_at and not f.completed_at:
-        f.status, f.completed_by, f.completed_at = "completed", user.id, now
-        f.appointment_id = data.appointment_id or f.appointment_id
-        resolved = after_completion(db, f, user, now)
-    complete_item(db, item, user, now, data.appointment_id)
+    resolved = complete_with_chart(db, item, user, now, data.appointment_id)
     audit(db, user, "plan.item_complete", plan.patient_id, item_id=item.id, name=item.name, tooth=item.tooth,
           resolved=resolved, appointment_id=data.appointment_id)
     db.commit()

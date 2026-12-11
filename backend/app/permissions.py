@@ -21,6 +21,9 @@ CATALOG = (
     "attachments.upload",  # upload X-rays, photos and reports
     "clinical.edit",       # record diagnoses and treatments on the dental chart (Phase 2)
     "library.edit",        # manage the central libraries (diagnoses, procedures, medications, ...)
+    "lab.view",            # see lab orders (lab center, patient file)
+    "lab.manage",          # create lab orders, send/receive them, book try-ins (clinical approvals stay with doctors)
+    "lab.costs",           # lab costs, statements and lab performance figures
     "appointments.view",   # see the schedule
     "appointments.book",   # book appointments
     "appointments.flow",   # check-in, call, cancel, no-show, complete (reception journey)
@@ -30,12 +33,12 @@ CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
 
 DEFAULTS: dict[str, set[str]] = {
     DOCTOR: {"patients.view", "patients.edit", "patients.medical", "patients.medical.edit", "attachments.upload",
-             "appointments.view", "clinical.edit", "library.edit"},
+             "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage"},
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
-                "attachments.upload", "appointments.view", "appointments.book", "appointments.flow"},
-    ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view"},
-    ACCOUNTANT: {"patients.view"},
+                "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage"},
+    ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view", "lab.view", "lab.manage"},
+    ACCOUNTANT: {"patients.view", "lab.costs"},
 }
 
 # Doctors and assistants only ever see their own appointments/patients, whatever is granted.

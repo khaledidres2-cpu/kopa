@@ -70,7 +70,7 @@ function OutboxRow({ item, items }: { item: OutboxItem; items: OutboxItem[] }) {
   return (
     <li>
       <div className="row start">
-        <span className="tag">{t(item.kind === 'patient' ? 'outboxPatient' : 'outboxAppointment')}</span>
+        <span className="tag">{t(item.kind === 'patient' ? 'outboxPatient' : item.kind === 'lab_order' ? 'outboxLab' : 'outboxAppointment')}</span>
         <strong>{item.label}</strong>
         <span className="muted small">
           {item.state === 'pending' && (waitsForPatient ? t('outboxAfterPatient') : t('outboxPending'))}
@@ -78,7 +78,13 @@ function OutboxRow({ item, items }: { item: OutboxItem; items: OutboxItem[] }) {
         </span>
         <button className="btn small ghost" onClick={() => dropItem(item.id)}>{t('delete')}</button>
       </div>
-      {item.state === 'decide' && detail?.code === 'possible_duplicate' && (
+      {item.state === 'decide' && detail?.code === 'possible_duplicate' && item.kind === 'lab_order' && (
+        <div className="warning">
+          <p>{t('labDuplicate')}</p>
+          <button className="btn small" onClick={() => retryWith(item.id, { confirm_duplicate: true })}>{t('saveAnyway')}</button>
+        </div>
+      )}
+      {item.state === 'decide' && detail?.code === 'possible_duplicate' && item.kind !== 'lab_order' && (
         <div className="warning">
           <p>{t('possibleDuplicate')}</p>
           <ul className="pick-list">{(detail.matches ?? []).map((p) => (

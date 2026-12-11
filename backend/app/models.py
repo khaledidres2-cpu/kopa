@@ -257,6 +257,7 @@ class Attachment(Base):
     deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     teeth: Mapped[str] = mapped_column(String(200), default="")  # FDI numbers, "11,21" — links images to teeth
+    lab_order_id: Mapped[int | None] = mapped_column(ForeignKey("lab_orders.id"), nullable=True, index=True)
 
 
 class AttachmentBlob(Base):
@@ -421,6 +422,7 @@ class TreatmentItem(Base):
     appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
     cancel_reason: Mapped[str] = mapped_column(String(300), default="")
     billed: Mapped[bool] = mapped_column(Boolean, default=False)            # for the finance phase
+    lab_order_id: Mapped[int | None] = mapped_column(ForeignKey("lab_orders.id"), nullable=True)  # one order per item
 
 
 class CareTask(Base):
@@ -458,3 +460,64 @@ class Prescription(Base):
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class LabOrder(Base):
+    """Work sent to an external dental laboratory, from the impression to the fitting. Never deleted: cancelled.
+    Costs are snapshots (agreed when ordered, actual when known); they are not debts or expenses by themselves."""
+    __tablename__ = "lab_orders"
+    __table_args__ = (UniqueConstraint("tenant_id", "number"), UniqueConstraint("tenant_id", "client_key"),
+                      Index("ix_lab_orders_status", "tenant_id", "status"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    number: Mapped[int] = mapped_column(Integer)                          # shown as LAB-000123, per clinic
+    client_key: Mapped[str | None] = mapped_column(String(64), nullable=True)  # sent by the device: a resend is not a new order
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    lab_id: Mapped[int | None] = mapped_column(ForeignKey("library_items.id"), nullable=True)     # library kind 'lab'
+    procedure_id: Mapped[int | None] = mapped_column(ForeignKey("library_items.id"), nullable=True)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_plans.id"), nullable=True)
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)      # impression visit
+    fit_appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)  # try-in/fitting
+    title: Mapped[str] = mapped_column(String(200))
+    work_type: Mapped[str] = mapped_column(String(20), default="other")
+    teeth: Mapped[str] = mapped_column(String(200), default="")          # "11,21" or empty when a whole arch
+    arch: Mapped[str] = mapped_column(String(10), default="")             # "" | upper | lower | both
+    material: Mapped[str] = mapped_column(String(120), default="")
+    specs: Mapped[str] = mapped_column(Text, default="")
+    shade_system: Mapped[str] = mapped_column(String(20), default="vita_classic")
+    shades: Mapped[str] = mapped_column(String(120), default="")          # "A2,A3" (more than one when needed)
+    stages: Mapped[str] = mapped_column(Text, default="[]")               # JSON [{name, done_at, done_by}]
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    priority: Mapped[str] = mapped_column(String(10), default="normal")  # normal | urgent
+    attempt: Mapped[int] = mapped_column(Integer, default=1)              # 2+ after a remake
+    sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    received_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fitted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="SDG")
+    cost_agreed: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    cost_actual: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    cost_extra: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # None = prepared by the system
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LabEvent(Base):
+    """Every step of a lab order: status moves, quality checks, remakes (with who pays), cost changes, notes."""
+    __tablename__ = "lab_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("lab_orders.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))        # created | status | qc | cost | stage | note | edit
+    from_status: Mapped[str] = mapped_column(String(20), default="")
+    to_status: Mapped[str] = mapped_column(String(20), default="")
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

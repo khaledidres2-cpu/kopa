@@ -41,6 +41,22 @@ def detect_type(head: bytes) -> str | None:
     return None
 
 
+def detect_scan(data: bytes, filename: str) -> str | None:
+    """3D scans for the lab (STL/PLY/OBJ), checked from their content, not only the name."""
+    ext = os.path.splitext((filename or "").lower())[1]
+    head = data[:512]
+    if ext == ".ply" and head.startswith(b"ply"):
+        return "model/ply"
+    if ext == ".stl":
+        if head.lstrip().lower().startswith(b"solid") and b"facet" in data[:4096]:
+            return "model/stl"
+        if len(data) >= 84 and len(data) == 84 + 50 * int.from_bytes(data[80:84], "little"):
+            return "model/stl"
+    if ext == ".obj" and all(b < 128 for b in head) and (b"\nv " in b"\n" + head or head.startswith(b"#")):
+        return "model/obj"
+    return None
+
+
 def safe_filename(name: str) -> str:
     name = os.path.basename(name or "file").strip()
     name = re.sub(r"[^\w.\- ()؀-ۿ]", "_", name)
@@ -244,6 +260,7 @@ def list_attachments(patient_id: int, user: User = Depends(current_user), db: Se
 @router.post("/patients/{patient_id:int}/attachments", status_code=201)
 async def upload_attachment(patient_id: int, file: UploadFile = File(...), category: str = Form("other"),
                             note: str = Form("", max_length=300), teeth: str = Form("", max_length=200),
+                            lab_order_id: int | None = Form(None),
                             user: User = Depends(current_user),
                             db: Session = Depends(get_db)):
     require_permission(db, user, "attachments.upload")
@@ -255,7 +272,12 @@ async def upload_attachment(patient_id: int, file: UploadFile = File(...), categ
         raise HTTPException(413, {"code": "too_large"})
     if not data:
         raise HTTPException(422, {"code": "empty"})
-    kind = detect_type(data[:16])
+    kind = detect_type(data[:16]) or (detect_scan(data, file.filename) if lab_order_id else None)
+    if lab_order_id is not None:  # a file for a lab order of this same patient
+        from app.models import LabOrder
+        order = db.get(LabOrder, lab_order_id)
+        if not order or order.tenant_id != user.tenant_id or order.patient_id != p.id:
+            raise HTTPException(422, {"code": "bad_reference"})
     if not kind:
         raise HTTPException(422, {"code": "type"})
     used = db.scalar(select(func.coalesce(func.sum(Attachment.size), 0)).where(
@@ -264,7 +286,7 @@ async def upload_attachment(patient_id: int, file: UploadFile = File(...), categ
         raise HTTPException(413, {"code": "quota"})
     a = Attachment(tenant_id=user.tenant_id, patient_id=p.id, filename=safe_filename(file.filename),
                    content_type=kind, size=len(data), category=category, note=note.strip(), uploaded_by=user.id,
-                   teeth=clean_teeth(teeth))
+                   teeth=clean_teeth(teeth), lab_order_id=lab_order_id)
     db.add(a)
     db.flush()
     db.add(AttachmentBlob(attachment_id=a.id, data=data))

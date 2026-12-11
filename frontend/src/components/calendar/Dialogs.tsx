@@ -48,7 +48,7 @@ const conflictsOf = (e: unknown): Conflict[] | null => {
 };
 
 export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, onBooked, initialPatient }: {
-  me: Me; slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: () => void;
+  me: Me; slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: (created?: { id: number }) => void;
   initialPatient?: Patient;
 }) {
   const { t } = useLang();
@@ -105,8 +105,8 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
     // A patient that is itself still waiting on this device: the booking waits with it.
     if (patient.outbox_ref) { keepOnDevice(); setBusy(false); return; }
     try {
-      await api('appointments', body);
-      onBooked();
+      const created = await api<{ id: number }>('appointments', body);
+      onBooked(created);
     } catch (e) {
       const found = conflictsOf(e);
       if (found) setConflicts(found);
@@ -120,7 +120,7 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
       <Modal title={t('newAppointment')} onClose={onBooked}>
         <p><strong>{patient?.name}</strong> <span className="num muted">{form.start.replace('T', ' ')}</span></p>
         <p className="warning">{t('savedOffline')}</p>
-        <div className="row start"><button className="btn primary" onClick={onBooked}>{t('done')}</button></div>
+        <div className="row start"><button className="btn primary" onClick={() => onBooked()}>{t('done')}</button></div>
       </Modal>
     );
   }
@@ -256,7 +256,7 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
 
 /** Booking from anywhere (top bar, patient list): loads doctors/assistants and starts at the next quarter hour. */
 export function QuickBooking({ me, rooms, patient, onClose, onBooked, date, doctorId }: {
-  me: Me; rooms: Room[]; patient?: Patient; onClose: () => void; onBooked: () => void;
+  me: Me; rooms: Room[]; patient?: Patient; onClose: () => void; onBooked: (created?: { id: number }) => void;
   date?: string; doctorId?: number | null; // e.g. a follow-up visit prepared from a treatment
 }) {
   const [staff, setStaff] = useState<{ doctors: Doctor[]; assistants: Assistant[] } | null>(null);

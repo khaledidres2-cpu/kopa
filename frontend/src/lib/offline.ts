@@ -79,7 +79,7 @@ export function useConnection(): Connection {
 
 export type OutboxItem = {
   id: string;
-  kind: 'patient' | 'appointment';
+  kind: 'patient' | 'appointment' | 'lab_order';
   label: string; // shown in the list, e.g. patient name / time
   body: Record<string, unknown>;
   patientRef?: string; // appointment for a patient that is itself still in the outbox
@@ -149,7 +149,8 @@ export async function flushOutbox(send: Sender): Promise<void> {
       const current = outbox.find((i) => i.id === item.id);
       if (!current || current.state !== 'pending' || current.patientRef) continue;
       try {
-        const result = await send(current.kind === 'patient' ? 'patients' : 'appointments', current.body);
+        const path = current.kind === 'patient' ? 'patients' : current.kind === 'lab_order' ? 'lab/orders' : 'appointments';
+        const result = await send(path, current.body);
         outbox = outbox
           .filter((i) => i.id !== current.id)
           .map((i) => (i.patientRef === current.id && result.id

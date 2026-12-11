@@ -6,7 +6,7 @@ import os
 
 from app.config import load_settings, normalize_origin
 from app.routers import (admin, appointments, chart, library, plans, audit_log, auth, clinic, commissions, display, patient_file, patients,
-                         prescriptions, rooms, services, users)
+                         prescriptions, lab, rooms, services, users)
 
 
 def create_app(database_url: str | None = None, secure_cookies: bool | None = None,
@@ -33,7 +33,7 @@ def create_app(database_url: str | None = None, secure_cookies: bool | None = No
         return await call_next(request)
 
     for module in (auth, rooms, patients, patient_file, appointments, audit_log, users, clinic, services, commissions,
-                   display, admin, chart, library, plans, prescriptions):
+                   display, admin, chart, library, plans, prescriptions, lab):
         app.include_router(module.router)
     if serve_static:
         from app.static_site import find_static_dir, serve_interface

@@ -44,7 +44,8 @@ def test_alternatives_template_acceptance_and_completion(client):
     assert {(m["tooth"], m["code"], m["status"]) for m in active_marks(client, pid)} == {
         (36, "root_canal", "planned"), (36, "post_core", "planned"), (36, "crown", "planned"), (16, "filling", "planned")}
     kinds = sorted(t["kind"] for t in data["tasks"])
-    assert kinds == ["consent", "lab_order"]                                   # RCT consent + crown lab work, as drafts
+    assert kinds == ["consent"]                                                # RCT consent as a draft
+    assert [o["title"] for o in client.get("/api/lab/orders").json()] == ["تاج زركون"]  # crown → lab order draft
     assert client.post(f"/api/plan-items/{rct['id']}", json={"phase": 1, "priority": "normal", "price": "1"}).status_code == 409
     # the doctor approves the root canal → chart, follow-up and aftercare drafts
     plan = client.post(f"/api/plan-items/{rct['id']}/complete", json={"note": "قناتان"}).json()
@@ -80,12 +81,12 @@ def test_reuses_mark_drawn_on_chart_and_tasks(client):
     client.post(f"/api/plans/{plan['id']}/items", json={"procedure_id": procs["تاج زركون"]["id"], "teeth": [11]})
     client.post(f"/api/plans/{plan['id']}/accept", json={})
     assert len([m for m in active_marks(client, pid) if m["tooth"] == 11]) == 1   # linked, not duplicated
-    task = client.get(f"/api/patients/{pid}/plans").json()["tasks"][0]
-    assert client.post(f"/api/care-tasks/{task['id']}", json={"status": "done"}).json()["status"] == "done"
-    assert client.post(f"/api/care-tasks/{task['id']}", json={"status": "weird"}).status_code == 422
-    # closing an accepted plan cancels open items and removes their marks
+    order = client.get("/api/lab/orders").json()[0]
+    assert order["status"] == "draft" and order["teeth"] == [11]                 # the crown's lab draft
+    # closing an accepted plan cancels open items, removes their marks and cancels the lab draft
     closed = client.post(f"/api/plans/{plan['id']}/close", json={"reason": "المريض سافر"}).json()
     assert closed["status"] == "cancelled" and not [m for m in active_marks(client, pid) if m["tooth"] == 11]
+    assert client.get(f"/api/lab/orders/{order['id']}").json()["status"] == "cancelled"
 
 
 def test_permissions_and_isolation(client):

@@ -185,7 +185,9 @@ class Service(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     name: Mapped[str] = mapped_column(String(150))
+    name_en: Mapped[str] = mapped_column(String(150), default="")      # shown when the interface is in English
     category: Mapped[str] = mapped_column(String(80), default="")
+    category_en: Mapped[str] = mapped_column(String(80), default="")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3), default="SDG")  # SDG | USD
     # Estimated lab + materials cost, optionally deducted before the doctor's share.

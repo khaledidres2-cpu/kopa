@@ -156,3 +156,20 @@ def test_transfer_methods_can_require_notice_and_number(client, app):
     assert m["requires_receipt"] is True and m["requires_reference"] is False
     upd = client.post(f"/api/payment-methods/{m['id']}", json={"name": "فوري", "requires_receipt": True, "requires_reference": True}).json()
     assert upd["requires_reference"] is True
+
+
+def test_services_bilingual_names(client):
+    """'عربي | English' in one cell (as in the clinic's real price list) is split; tatweel removed; manual entry too."""
+    client.login_as("owner")
+    f = xlsx([["الخدمة", "التصنيف", "السعر", "العملة", "تكلفة المعمل والمواد"],
+              ["تبطيـن طقم لين | Soft denture reline", "التركيبات | Prosthodontics", 115, "USD", 0],
+              ["فحص أولي", "الفحص", 30, "USD", 0]])
+    assert client.post("/api/services/import", json={"file_base64": f}).json() == {"created": 2, "updated": 0}
+    s = {x["name"]: x for x in client.get("/api/services").json()}
+    assert s["تبطين طقم لين"]["name_en"] == "Soft denture reline" and s["تبطين طقم لين"]["category_en"] == "Prosthodontics"
+    assert s["تبطين طقم لين"]["category"] == "التركيبات" and s["فحص أولي"]["name_en"] == ""
+    # re-import keeps the Arabic name as the key (price updated, no duplicate)
+    f2 = xlsx([["الخدمة", "السعر", "العملة"], ["تبطين طقم لين | Soft denture reline", 120, "USD"]])
+    assert client.post("/api/services/import", json={"file_base64": f2}).json() == {"created": 0, "updated": 1}
+    r = client.post("/api/services", json={"name": "خلع", "name_en": "Extraction", "price": "50", "currency": "USD"})
+    assert r.status_code == 201 and r.json()["name_en"] == "Extraction"

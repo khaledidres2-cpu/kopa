@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, formatMoney } from '../../api';
-import { errorMessage, useLang, type TextKey } from '../../i18n';
+import { errorMessage, useLang, type TextKey, pickName } from '../../i18n';
 import { CODE_ORDER, PROBLEMS } from '../../lib/dental';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/drafts';
 import { normalize, similarity } from '../../lib/search';
@@ -157,7 +157,7 @@ export default function ItemEditor({ me, target, all, staff, onClose, onSaved, o
           </>)}
           {kind === 'procedure' && <>
             {group('grpPriceTime', <>
-              {select('service_id', 'priceListItem', services.map((s) => ({ value: s.id, label: `${s.name} — ${formatMoney(s.price)} ${s.currency}` })))}
+              {select('service_id', 'priceListItem', services.map((s) => ({ value: s.id, label: `${pickName(lang, s.name, s.name_en)} — ${formatMoney(s.price)} ${s.currency}` })))}
               {numberField('minutes', 'estMinutes', 600)}
             </>)}
             {group('grpClinical', select('chart_code', 'chartSymbol', CODE_ORDER.filter((c) => !PROBLEMS.has(c) && c !== 'missing').map((c) => ({ value: c, label: t(`code_${c}` as TextKey) })), true))}

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, formatMoney } from '../../api';
-import { useLang } from '../../i18n';
+import { useLang, pickName } from '../../i18n';
 import type { LibraryItem, LibraryKind } from './libraryMeta';
 
 /** Pick from a library: favourites and most used first, type to search. */
 export default function LibraryPicker({ kind, value, onPick, placeholder }: {
   kind: LibraryKind; value: LibraryItem | null; onPick: (item: LibraryItem | null) => void; placeholder: string;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<LibraryItem[]>([]);
@@ -23,14 +23,14 @@ export default function LibraryPicker({ kind, value, onPick, placeholder }: {
   }, []);
   return (
     <div className="picker" ref={box}>
-      <input role="combobox" aria-expanded={open} placeholder={placeholder} value={open ? q : value?.name ?? q}
+      <input role="combobox" aria-expanded={open} placeholder={placeholder} value={open ? q : value ? pickName(lang, value.name, value.data?.name_en) : q}
         onFocus={() => { setOpen(true); setQ(''); }} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
       {open && (
         <ul role="listbox" className="picker-list">
           {items.slice(0, 30).map((i) => (
             <li key={i.id} role="option" aria-selected={value?.id === i.id}>
               <button type="button" onClick={() => { onPick(i); setOpen(false); }}>
-                {i.favorite && <span className="star on">★</span>} {i.name}
+                {i.favorite && <span className="star on">★</span>} {pickName(lang, i.name, i.data?.name_en)}
                 {i.price !== undefined && <span className="muted small num"> · {formatMoney(i.price)} {i.currency}</span>}
                 {i.needs_review && <span className="muted small"> · {t('needsReview')}</span>}
               </button>

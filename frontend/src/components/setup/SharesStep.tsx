@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, formatMoney } from '../../api';
-import { errorMessage, useLang } from '../../i18n';
+import { errorMessage, useLang, pickName } from '../../i18n';
 import type { Clinic, CommissionRule, Currency, Service, StaffUser } from '../../types';
 
 type Draft = { kind: 'percent' | 'fixed'; value: string; currency: Currency };
@@ -44,7 +44,7 @@ export default function SharesStep() {
 
   const describe = (r: { kind: string; value: string; currency: Currency }) =>
     r.kind === 'percent' ? `${formatMoney(r.value)}٪` : `${formatMoney(r.value)} ${t(r.currency)}`;
-  const serviceName = (id: number | null) => services.find((s) => s.id === id)?.name ?? '';
+  const serviceName = (id: number | null) => { const s = services.find((x) => x.id === id); return s ? pickName(lang, s.name, s.name_en) : ''; };
   const doctorName = (id: number) => doctors.find((d) => d.id === id)?.full_name ?? `#${id}`;
   const dateFormat = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -125,7 +125,7 @@ export default function SharesStep() {
               }}>
                 <select required value={o.service} onChange={(e) => setOverride({ ...override, [doc.id]: { ...o, service: e.target.value } })}>
                   <option value="">{t('serviceName')}…</option>
-                  {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{pickName(lang, s.name, s.name_en)}</option>)}
                 </select>
                 {ruleFields(o, (d) => setOverride({ ...override, [doc.id]: { ...o, ...d } }))}
                 <button className="btn small" disabled={busy}>{t('addOverride')}</button>

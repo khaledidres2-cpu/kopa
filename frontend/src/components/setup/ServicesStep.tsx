@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, downloadFile, formatMoney, readFileAsDataUrl } from '../../api';
-import { errorMessage, useLang, type TextKey } from '../../i18n';
+import { errorMessage, pickName, useLang, type TextKey } from '../../i18n';
 import type { Clinic, Currency, Service } from '../../types';
 
-type Draft = { name: string; category: string; price: string; currency: Currency; cost: string };
-const EMPTY: Draft = { name: '', category: '', price: '', currency: 'SDG', cost: '' };
+type Draft = { name: string; name_en: string; category: string; category_en: string; price: string; currency: Currency; cost: string };
+const EMPTY: Draft = { name: '', name_en: '', category: '', category_en: '', price: '', currency: 'SDG', cost: '' };
 type RowError = { row: number; problem: string };
 
 export default function ServicesStep() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [services, setServices] = useState<Service[]>([]);
   const [usdEnabled, setUsdEnabled] = useState(true);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -68,9 +68,11 @@ export default function ServicesStep() {
       {error && <p role="alert" className="alert">{error}</p>}
       {message && <p className="success">{message}</p>}
 
-      <form className="form inline" onSubmit={(e) => { e.preventDefault(); run(() => api('services', body(draft)).then(() => setDraft({ ...EMPTY, currency: draft.currency, category: draft.category }))); }}>
+      <form className="form inline" onSubmit={(e) => { e.preventDefault(); run(() => api('services', body(draft)).then(() => setDraft({ ...EMPTY, currency: draft.currency, category: draft.category, category_en: draft.category_en }))); }}>
         <label>{t('serviceName')}<input required maxLength={150} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+        <label>{t('serviceNameEn')}<input maxLength={150} dir="ltr" value={draft.name_en} onChange={(e) => setDraft({ ...draft, name_en: e.target.value })} /></label>
         <label>{t('category')}<input maxLength={80} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} /></label>
+        <label>{t('categoryEn')}<input maxLength={80} dir="ltr" value={draft.category_en} onChange={(e) => setDraft({ ...draft, category_en: e.target.value })} /></label>
         <label>{t('price')}{money(draft.price, (v) => setDraft({ ...draft, price: v }), true)}</label>
         <label>{t('currency')}{currencySelect(draft.currency, (c) => setDraft({ ...draft, currency: c }))}</label>
         <label>{t('cost')}{money(draft.cost, (v) => setDraft({ ...draft, cost: v }))}</label>
@@ -104,8 +106,10 @@ export default function ServicesStep() {
             <tbody>
               {services.map((s) => editing === s.id ? (
                 <tr key={s.id}>
-                  <td><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></td>
-                  <td><input value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} /></td>
+                  <td><input value={edit.name} aria-label={t('serviceName')} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                    <input dir="ltr" placeholder={t('serviceNameEn')} aria-label={t('serviceNameEn')} value={edit.name_en} onChange={(e) => setEdit({ ...edit, name_en: e.target.value })} /></td>
+                  <td><input value={edit.category} aria-label={t('category')} onChange={(e) => setEdit({ ...edit, category: e.target.value })} />
+                    <input dir="ltr" placeholder={t('categoryEn')} aria-label={t('categoryEn')} value={edit.category_en} onChange={(e) => setEdit({ ...edit, category_en: e.target.value })} /></td>
                   <td className="row">{money(edit.price, (v) => setEdit({ ...edit, price: v }))}{currencySelect(edit.currency, (c) => setEdit({ ...edit, currency: c }))}</td>
                   <td>{money(edit.cost, (v) => setEdit({ ...edit, cost: v }))}</td>
                   <td>{s.active ? '✓' : '—'}</td>
@@ -116,8 +120,8 @@ export default function ServicesStep() {
                 </tr>
               ) : (
                 <tr key={s.id} className={s.active ? '' : 'dimmed'}>
-                  <td><strong>{s.name}</strong></td>
-                  <td>{s.category || '—'}</td>
+                  <td><strong>{pickName(lang, s.name, s.name_en)}</strong></td>
+                  <td>{pickName(lang, s.category, s.category_en) || '—'}</td>
                   <td className="num">{formatMoney(s.price)} {t(s.currency)}</td>
                   <td className="num">{Number(s.cost) ? `${formatMoney(s.cost)} ${t(s.currency)}` : '—'}</td>
                   <td>
@@ -125,7 +129,7 @@ export default function ServicesStep() {
                       onChange={() => run(() => api(`services/${s.id}`, body({ ...s }, !s.active)))} />
                   </td>
                   <td className="actions">
-                    <button className="btn small ghost" onClick={() => { setEditing(s.id); setEdit({ name: s.name, category: s.category, price: s.price, currency: s.currency, cost: s.cost }); }}>
+                    <button className="btn small ghost" onClick={() => { setEditing(s.id); setEdit({ name: s.name, name_en: s.name_en, category: s.category, category_en: s.category_en, price: s.price, currency: s.currency, cost: s.cost }); }}>
                       {t('edit')}
                     </button>
                   </td>

@@ -23,17 +23,31 @@ PRIORITIES = ("urgent", "high", "normal", "low")
 iso = lambda d: as_utc(d).isoformat() if d else None  # noqa: E731
 
 
-def item_view(i: TreatmentItem) -> dict:
-    return {"id": i.id, "procedure_id": i.procedure_id, "name": i.name, "chart_code": i.chart_code, "tooth": i.tooth,
+def item_view(i: TreatmentItem, english: dict[int, str] | None = None) -> dict:
+    return {"id": i.id, "procedure_id": i.procedure_id, "name": i.name,
+            "name_en": (english or {}).get(i.procedure_id or 0, ""), "chart_code": i.chart_code, "tooth": i.tooth,
             "surfaces": i.surfaces, "phase": i.phase, "priority": i.priority, "est_minutes": i.est_minutes,
             "price": str(i.price), "currency": i.currency, "note": i.note, "status": i.status,
             "finding_id": i.finding_id, "completed_at": iso(i.completed_at), "completed_by": i.completed_by,
             "appointment_id": i.appointment_id, "cancel_reason": i.cancel_reason, "billed": i.billed}
 
 
+def english_names(db: Session, tenant_id: int, procedure_ids: set[int]) -> dict[int, str]:
+    """English name of each library procedure (its own, else its price-list service's), for the English interface."""
+    if not procedure_ids:
+        return {}
+    procs = db.scalars(select(LibraryItem).where(LibraryItem.tenant_id == tenant_id, LibraryItem.id.in_(procedure_ids))).all()
+    data = {x.id: json.loads(x.data or "{}") for x in procs}
+    service_ids = {d.get("service_id") for d in data.values() if d.get("service_id")}
+    services = {s.id: s.name_en for s in db.scalars(select(Service).where(Service.tenant_id == tenant_id,
+                                                                          Service.id.in_(service_ids)))} if service_ids else {}
+    return {pid: d.get("name_en") or services.get(d.get("service_id"), "") for pid, d in data.items()}
+
+
 def plan_view(db: Session, p: TreatmentPlan) -> dict:
     items = list(db.scalars(select(TreatmentItem).where(TreatmentItem.plan_id == p.id)
                             .order_by(TreatmentItem.phase, TreatmentItem.id)))
+    english = english_names(db, p.tenant_id, {i.procedure_id for i in items if i.procedure_id})
     live = [i for i in items if i.status != "cancelled"]
     totals: dict[str, dict[str, str]] = {}
     for cur in sorted({i.currency for i in live}):
@@ -44,7 +58,7 @@ def plan_view(db: Session, p: TreatmentPlan) -> dict:
     return {"id": p.id, "title": p.title, "alt_group": p.alt_group or p.id, "status": p.status, "doctor_id": p.doctor_id,
             "notes": p.notes, "created_at": iso(p.created_at), "created_by": p.created_by,
             "accepted_at": iso(p.accepted_at), "accepted_by": p.accepted_by, "acceptance_note": p.acceptance_note,
-            "closed_at": iso(p.closed_at), "items": [item_view(i) for i in items], "totals": totals,
+            "closed_at": iso(p.closed_at), "items": [item_view(i, english) for i in items], "totals": totals,
             "progress": {"done": sum(i.status == "completed" for i in live), "total": len(live),
                          "minutes": sum(i.est_minutes or 0 for i in live if i.status == "planned")}}
 

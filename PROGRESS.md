@@ -72,3 +72,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 
 ## Hosting change — 2026-12-11
 - Netlify free credits exhausted → deploys paused. Interface now built and served by the Render service itself ($0). Verified locally on PostgreSQL with start.sh: pages, /display links, assets, sw.js no-cache, unknown /api → 404 JSON, foreign origin refused, login + prescriptions flow.
+
+## Price list in two languages — 2026-12-11
+- Khaled's price list (265 services, 'عربي | English' in one cell) stayed Arabic in the English interface. Services now have name_en + category_en (migration 0016, which also splits names already saved with '|'). Import splits 'عربي | English' or reads 'الاسم بالإنجليزية'/'التصنيف بالإنجليزية' columns; tatweel removed; template has the new columns; manual add/edit has the English fields.
+- English interface shows English names (when given) in the price list, doctor shares, library procedure link, library pickers, chart palette and treatment plans (+ print). Tested: import/split/re-import, migration on existing data (PostgreSQL), browser import of the real file then switch to English.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../../api';
-import { errorMessage, useLang, type TextKey } from '../../i18n';
+import { errorMessage, useLang, type TextKey, pickName } from '../../i18n';
 import {
   allowedStatuses, CODE_ORDER, CODES, normalizeSurfaces, rowsFor, STATUS_COLOR, toothNameParts,
   type Dentition, type Status, type Surface,
@@ -414,7 +414,7 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
                   <div className="code-grid lib-picks">
                     {library.filter((i) => i.kind === paletteTab).slice(0, 24).map((i) => (
                       <button key={i.id} className={`code-btn ${picked?.id === i.id ? 'on' : ''}`} onClick={() => pickLibrary(i)} title={codeLabel(String(i.data.chart_code))}>
-                        {i.favorite && <span className="star on">★</span>}{i.name}
+                        {i.favorite && <span className="star on">★</span>}{pickName(lang, i.name, i.data?.name_en)}
                       </button>
                     ))}
                     {library.filter((i) => i.kind === paletteTab).length === 0 && <p className="muted small">{t('noLibraryForChart')}</p>}

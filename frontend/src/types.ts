@@ -59,7 +59,7 @@ export type Clinic = {
   commission_basis: 'collected' | 'invoiced'; commission_deduct_costs: boolean; setup_completed: boolean;
   default_visit_minutes: number;
 };
-export type Service = { id: number; name: string; category: string; price: string; currency: Currency; cost: string; active: boolean };
+export type Service = { id: number; name: string; name_en: string; category: string; category_en: string; price: string; currency: Currency; cost: string; active: boolean };
 export type PaymentMethod = { id: number; name: string; active: boolean; requires_receipt: boolean; requires_reference: boolean };
 export type CommissionRule = {
   id: number; doctor_id: number; service_id: number | null; kind: 'percent' | 'fixed'; value: string;

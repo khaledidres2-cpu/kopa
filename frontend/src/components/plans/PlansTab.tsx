@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, formatMoney } from '../../api';
-import { errorMessage, useLang, type TextKey } from '../../i18n';
+import { errorMessage, useLang, type TextKey, pickName } from '../../i18n';
 import { normalizeSurfaces, STATUS_COLOR, type Dentition, type Status } from '../../lib/dental';
 import type { Me, Patient, Room } from '../../types';
 import { QuickBooking } from '../calendar/Dialogs';
@@ -12,7 +12,7 @@ import type { LibraryItem } from '../library/LibraryPage';
 type Item = {
   id: number; procedure_id: number | null; name: string; chart_code: string; tooth: number | null; surfaces: string;
   phase: number; priority: Priority; est_minutes: number | null; price: string; currency: string; note: string;
-  status: 'planned' | 'completed' | 'cancelled'; completed_at: string | null; cancel_reason: string;
+  status: 'planned' | 'completed' | 'cancelled'; completed_at: string | null; cancel_reason: string; name_en?: string;
 };
 type Priority = 'urgent' | 'high' | 'normal' | 'low';
 type Plan = {
@@ -133,7 +133,7 @@ function PlanCard({ plan, canEdit, fmtDate, run, onAlternative, onAdd, adding, p
   plan: Plan; canEdit: boolean; fmtDate: Intl.DateTimeFormat; run: (p: string, b: object, done?: string) => Promise<boolean>;
   onAlternative: () => void; onAdd: () => void; adding: boolean; patientId: number; onAdded: () => void; onPrint: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [note, setNote] = useState('');
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState('');
@@ -175,7 +175,7 @@ function PlanCard({ plan, canEdit, fmtDate, run, onAlternative, onAdd, adding, p
                 <tr key={i.id} className={`item-${i.status}`}>
                   <td><span className="status-dot" style={{ background: ITEM_COLOR[i.status] }} /></td>
                   <td className="num">{i.tooth ?? '—'}{i.surfaces && <span className="muted"> {i.surfaces}</span>}</td>
-                  <td><strong>{i.name}</strong>{i.note && <div className="muted small">{i.note}</div>}
+                  <td><strong>{pickName(lang, i.name, i.name_en)}</strong>{i.note && <div className="muted small">{i.note}</div>}
                     {i.status === 'cancelled' && <div className="muted small">{t('cancelledBecause')}: {i.cancel_reason}</div>}</td>
                   <td><span className={`prio prio-${i.priority}`}>{t(`prio_${i.priority}` as TextKey)}</span></td>
                   <td className="num">{Number(i.price) === 0 ? <span className="muted small">{t('noPrice')}</span> : `${formatMoney(i.price)} ${i.currency}`}</td>
@@ -290,7 +290,7 @@ function AddItems({ planId, patientId, onAdded }: { planId: number; patientId: n
 
 /** Hidden on screen; it is what prints (kept mounted until another plan is printed). */
 function PlanPrint({ plan, me, patient, fmtDate }: { plan: Plan; me: Me; patient: Patient; fmtDate: Intl.DateTimeFormat }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const live = plan.items.filter((i) => i.status !== 'cancelled');
   return (
     <div className="print-scope print-only-block">
@@ -301,7 +301,7 @@ function PlanPrint({ plan, me, patient, fmtDate }: { plan: Plan; me: Me; patient
       <h2>{plan.title}</h2>
       <table className="table">
         <thead><tr><th>{t('phase')}</th><th>{t('tooth')}</th><th>{t('lib_procedure')}</th><th>{t('surfacesLabel')}</th><th>{t('price')}</th></tr></thead>
-        <tbody>{live.map((i) => <tr key={i.id}><td className="num">{i.phase}</td><td className="num">{i.tooth ?? '—'}</td><td>{i.name}</td><td className="num">{i.surfaces}</td><td className="num">{Number(i.price) === 0 ? t('noPrice') : `${formatMoney(i.price)} ${i.currency}`}</td></tr>)}</tbody>
+        <tbody>{live.map((i) => <tr key={i.id}><td className="num">{i.phase}</td><td className="num">{i.tooth ?? '—'}</td><td>{pickName(lang, i.name, i.name_en)}</td><td className="num">{i.surfaces}</td><td className="num">{Number(i.price) === 0 ? t('noPrice') : `${formatMoney(i.price)} ${i.currency}`}</td></tr>)}</tbody>
       </table>
       {Object.entries(plan.totals).map(([cur, x]) => <p key={cur}><strong>{t('planTotal')}: {formatMoney(x.total)} {cur}</strong></p>)}
       <p className="small">{t('planPrintNote')}</p>

@@ -181,7 +181,7 @@ const text = {
   errHours: ['تحقق من ساعات العمل: وقت البداية يجب أن يكون قبل النهاية.', 'Check working hours: opening must be before closing.'],
   errRate: ['أدخل سعر الدولار، أو ألغِ التسعير بالدولار.', 'Enter the dollar rate, or turn off dollar pricing.'],
   // services
-  serviceName: ['الخدمة', 'Service'],
+  serviceName: ['الخدمة', 'Service'], serviceNameEn: ['الاسم بالإنجليزية', 'English name'], categoryEn: ['التصنيف بالإنجليزية', 'English category'],
   category: ['التصنيف', 'Category'],
   price: ['السعر', 'Price'],
   cost: ['تكلفة المعمل والمواد', 'Lab and materials cost'],
@@ -189,7 +189,7 @@ const text = {
   noServices: ['لا توجد خدمات بعد.', 'No services yet.'],
   importExcel: ['استيراد من ملف إكسل', 'Import from Excel'],
   downloadTemplate: ['تنزيل نموذج الملف', 'Download template'],
-  excelHint: ['نزّل النموذج واملأه، ثم ارفعه. إذا وُجد خطأ في أي سطر لن يُحفظ شيء، وستظهر الأسطر التي تحتاج تصحيحاً. الخدمة الموجودة بنفس الاسم يُحدَّث سعرها.', 'Download the template, fill it in, then upload it. If any row has a problem nothing is saved and the rows to fix are listed. A service with the same name gets its price updated.'],
+  excelHint: ['نزّل النموذج واملأه، ثم ارفعه. إذا وُجد خطأ في أي سطر لن يُحفظ شيء، وستظهر الأسطر التي تحتاج تصحيحاً. الخدمة الموجودة بنفس الاسم يُحدَّث سعرها. يمكن كتابة الاسم بالعربية والإنجليزية في خانة واحدة يفصل بينهما الرمز |، أو في عمود "الاسم بالإنجليزية".', 'Download the template, fill it in, then upload it. If any row has a problem nothing is saved and the rows to fix are listed. A service with the same name gets its price updated. Arabic and English names may share one cell separated by |, or use the "English name" column.'],
   importDone: ['تم الاستيراد: خدمات جديدة', 'Imported: new services'],
   importUpdated: ['خدمات محدّثة', 'updated services'],
   importRow: ['السطر', 'Row'],
@@ -666,6 +666,11 @@ const text = {
 
 export type TextKey = keyof typeof text;
 export type Translate = (key: TextKey) => string;
+
+/** Clinic-entered names: the English one when the interface is in English and one was given. */
+export function pickName(lang: Lang, arabic: string, english?: unknown): string {
+  return lang === 'en' && typeof english === 'string' && english.trim() ? english : arabic;
+}
 
 export function makeTranslate(lang: Lang): Translate {
   return (key) => text[key][lang === 'ar' ? 0 : 1];

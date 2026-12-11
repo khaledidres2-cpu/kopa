@@ -31,14 +31,14 @@ TRANSITIONS = {
 UNDO_COMPLETE_MINUTES = 30
 # Only the treating doctor ends the session (with_doctor -> reception). A doctor may only move
 # their own patient into and out of the chair. Everything else needs "appointments.flow".
-DOCTOR_MOVES = {(CALLED, WITH_DOCTOR), (WITH_DOCTOR, AT_RECEPTION), (AT_RECEPTION, WITH_DOCTOR)}
+DOCTOR_MOVES = {(CALLED, WITH_DOCTOR), (CALLED, WAITING), (WITH_DOCTOR, AT_RECEPTION), (AT_RECEPTION, WITH_DOCTOR)}
 DOCTOR_ONLY_MOVES = {(WITH_DOCTOR, AT_RECEPTION)}
 
 
 class AppointmentInput(BaseModel):
     patient_id: int
-    room_id: int
     doctor_id: int
+    room_id: int | None = None  # None = the doctor's own room
     # None = use the doctor's default assistant; 0 = no assistant for this visit.
     assistant_id: int | None = None
     # Times without a timezone are read as clinic local time (Khartoum for Kopa),
@@ -130,8 +130,8 @@ def active_staff(db: Session, user: User, role: str):
 @router.get("/doctors")
 def list_doctors(user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_permission(db, user, "appointments.view")
-    return [{"id": d.id, "full_name": d.full_name or d.email, "default_assistant_id": d.default_assistant_id}
-            for d in active_staff(db, user, DOCTOR)]
+    return [{"id": d.id, "full_name": d.full_name or d.email, "default_assistant_id": d.default_assistant_id,
+             "room_id": d.room_id} for d in active_staff(db, user, DOCTOR)]
 
 
 @router.get("/assistants")
@@ -186,11 +186,15 @@ def book(data: AppointmentInput, user: User = Depends(current_user), db: Session
     require_permission(db, user, "appointments.book")
     lock_clinic_schedule(db, user)
     get_in_tenant(db, Patient, data.patient_id, user)
-    get_in_tenant(db, Room, data.room_id, user)
     doctor = get_in_tenant(db, User, data.doctor_id, user)
-    start, end = resolve_times(data, db.get(Tenant, user.tenant_id))
     if doctor.role != DOCTOR or not doctor.active:
         raise HTTPException(422, "Invalid appointment")
+    room_id = data.room_id or doctor.room_id
+    if room_id is None:
+        raise HTTPException(422, {"code": "no_room"})  # doctor has no room yet: choose one
+    get_in_tenant(db, Room, room_id, user)
+    data.room_id = room_id
+    start, end = resolve_times(data, db.get(Tenant, user.tenant_id))
     assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
     conflicts = find_conflicts(db, user.tenant_id, start, end, data.room_id, data.doctor_id, data.patient_id, assistant_id)
     if conflicts and not data.allow_overlap:
@@ -318,8 +322,10 @@ def reorder(appointment_id: int, data: QueueAction, user: User = Depends(current
 
 @router.post("/rooms/{room_id:int}/call-next")
 def call_next(room_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """'Bring in the next patient' for a room — always pressed by reception, never automatic."""
-    require_permission(db, user, "appointments.flow")
+    """'Bring in the next patient' for a room — pressed by reception, or by the room's own doctor.
+    Never automatic."""
+    if not (user.role == DOCTOR and user.room_id == room_id):
+        require_permission(db, user, "appointments.flow")
     lock_clinic_schedule(db, user)
     get_in_tenant(db, Room, room_id, user)
     line = waiting_line(db, user.tenant_id, room_id)

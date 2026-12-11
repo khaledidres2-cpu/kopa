@@ -30,9 +30,11 @@ def seed_demo(engine) -> None:
             db.add(User(tenant_id=tenant.id, email=f"accountant@{domain}", full_name="المحاسب (تجريبي)", password_hash=pw, role=ACCOUNTANT))
             db.flush()
             for i in range(1, 4):
-                db.add(Room(tenant_id=tenant.id, name=f"غرفة {i}"))
+                room = Room(tenant_id=tenant.id, name=f"غرفة {i}")
+                db.add(room)
+                db.flush()
                 db.add(User(tenant_id=tenant.id, email=f"doctor{i}@{domain}", full_name=f"د. تجريبي {i}", password_hash=pw, role=DOCTOR,
-                            default_assistant_id=assistant.id if i == 1 else None))
+                            default_assistant_id=assistant.id if i == 1 else None, room_id=room.id))
         db.commit()
 
 

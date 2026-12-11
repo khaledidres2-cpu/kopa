@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { errorMessage, roleLabel, useLang } from '../i18n';
-import type { Role, StaffUser } from '../types';
+import type { Role, Room, StaffUser } from '../types';
 
 const STAFF_ROLES: Role[] = ['doctor', 'reception', 'assistant', 'accountant'];
 
 export default function UsersPage({ myEmail }: { myEmail: string }) {
   const { t } = useLang();
   const [users, setUsers] = useState<StaffUser[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
   const [form, setForm] = useState({ full_name: '', email: '', role: 'reception' as Role, password: '' });
   const [resetFor, setResetFor] = useState<number | null>(null);
   const [resetPassword, setResetPassword] = useState('');
@@ -18,7 +19,7 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
   const assistants = users.filter((u) => u.role === 'assistant' && u.active);
 
   async function load() {
-    try { setUsers(await api<StaffUser[]>('users')); } catch (e) { setError(errorMessage(t, e)); }
+    try { setUsers(await api<StaffUser[]>('users')); setRooms(await api<Room[]>('rooms')); } catch (e) { setError(errorMessage(t, e)); }
   }
   useEffect(() => { load(); }, []);
 
@@ -69,7 +70,7 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
       <div className="table-wrap">
         <table className="table">
           <thead>
-            <tr><th>{t('fullName')}</th><th>{t('email')}</th><th>{t('role')}</th><th>{t('defaultAssistant')}</th><th></th></tr>
+            <tr><th>{t('fullName')}</th><th>{t('email')}</th><th>{t('role')}</th><th>{t('doctorRoom')}</th><th>{t('defaultAssistant')}</th><th></th></tr>
           </thead>
           <tbody>
             {users.map((u) => {
@@ -84,6 +85,15 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
                         {STAFF_ROLES.map((r) => <option key={r} value={r}>{roleLabel(t, r)}</option>)}
                       </select>
                     )}
+                  </td>
+                  <td>
+                    {u.role === 'doctor' ? (
+                      <select value={u.room_id ?? ''} disabled={busy}
+                        onChange={(e) => update(u, e.target.value ? { room_id: Number(e.target.value) } : { clear_room: true })}>
+                        <option value="">—</option>
+                        {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                      </select>
+                    ) : '—'}
                   </td>
                   <td>
                     {u.role === 'doctor' ? (

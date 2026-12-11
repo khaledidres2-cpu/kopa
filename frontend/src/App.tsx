@@ -4,6 +4,7 @@ import { LangContext, makeTranslate, roleLabel, type Lang, type TextKey } from '
 import type { Me, Patient, Room } from './types';
 import LoginForm from './components/LoginForm';
 import TodayPage from './components/TodayPage';
+import DoctorPage from './components/DoctorPage';
 import UsersPage from './components/UsersPage';
 import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
@@ -140,7 +141,9 @@ export default function App() {
               <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
                 onFinished={async () => { await loadSession(); setPage('home'); }} />
             ) : <>
-            {page === 'home' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
+            {page === 'home' && (me.role === 'doctor'
+              ? <DoctorPage me={me} rooms={rooms} onOpenPatient={openPatient} />
+              : <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />)}
             {page === 'patients' && can('patients.view') && (
               <PatientsPage me={me} reloadKey={reloadKey} onOpen={openPatient} onNew={() => setNewPatientOpen(true)}
                 onBook={(patient) => setBooking({ patient })} />

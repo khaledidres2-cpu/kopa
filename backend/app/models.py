@@ -68,6 +68,8 @@ class User(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # For doctors: the assistant added automatically to their new appointments.
     default_assistant_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # For doctors: their own room (each room has its doctor). Bookings use it by default.
+    room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id"), nullable=True)
 
 
 class LoginSession(Base):

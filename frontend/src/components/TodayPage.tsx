@@ -148,7 +148,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
           return (
             <section key={room.id} className="card room-day">
               <div className="row">
-                <h2>{room.name}</h2>
+                <h2>{room.name} <span className="muted small">{doctors.filter((d) => d.room_id === room.id).map((d) => d.full_name).join('، ')}</span></h2>
                 <span className={`badge ${inRoom.length ? 'status-with_doctor' : ''}`}>{inRoom.length ? t('roomBusy') : t('roomFree')}</span>
               </div>
               {canFlow && (

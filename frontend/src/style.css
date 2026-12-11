@@ -315,3 +315,22 @@ details.section > *:not(summary) { margin-top: 10px; }
 .tv-start { position: absolute; inset: auto 0 4vh; margin: auto; width: fit-content; padding: 2vh 4vw; border-radius: 999px; border: 0;
   background: #fff; color: var(--green); font: inherit; font-size: 1.2em; font-weight: 700; cursor: pointer; }
 .tv-message { display: grid; place-items: center; font-size: 2em; }
+
+/* Doctor's page (tablet by the chair) */
+.doctor-page { display: grid; gap: 16px; }
+.doctor-current { display: grid; gap: 14px; border-width: 2px; }
+.doctor-current.status-with_doctor { border-color: var(--green); }
+.doctor-current.status-called { border-color: var(--gold); }
+.doctor-current h2 { margin: 0; font-size: 1rem; }
+.doctor-patient { display: flex; align-items: center; gap: 16px; }
+.queue-no.big { min-width: 64px; height: 64px; font-size: 28px; border-radius: 16px; }
+.doctor-name { font-size: 1.8rem; }
+.doctor-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn.huge { font-size: 1.35rem; padding: 18px 34px; border-radius: 14px; min-width: 260px; }
+.btn.end-session { background: #b42318; border-color: #b42318; color: #fff; }
+.doctor-empty { display: grid; gap: 12px; justify-items: start; }
+.doctor-empty p { margin: 0; font-size: 1.2rem; }
+.doctor-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.doctor-lists .card { display: grid; gap: 8px; }
+.doctor-lists h2 { margin: 0 0 4px; }
+@media (max-width: 760px) { .btn.huge { width: 100%; min-width: 0; } }

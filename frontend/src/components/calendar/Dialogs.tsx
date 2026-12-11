@@ -56,8 +56,11 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
   const [results, setResults] = useState<Patient[]>([]);
   const [newPhone, setNewPhone] = useState('');
   const [duplicates, setDuplicates] = useState<Patient[] | null>(null);
+  // Each room has its doctor: pick the doctor, the room follows (it can still be changed for exceptions).
+  const initialDoctor = slot.doctor_id ?? doctors.find((d) => slot.room_id && d.room_id === slot.room_id)?.id ?? doctors[0]?.id;
+  const roomOf = (doctorId: number | undefined) => doctors.find((d) => d.id === doctorId)?.room_id ?? null;
   const [form, setForm] = useState({
-    room: String(slot.room_id ?? rooms[0]?.id ?? ''), doctor: String(slot.doctor_id ?? doctors[0]?.id ?? ''),
+    doctor: String(initialDoctor ?? ''), room: String(slot.room_id ?? roomOf(initialDoctor) ?? rooms[0]?.id ?? ''),
     assistant: '', start: slot.start, minutes: '',
   });
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
@@ -129,8 +132,11 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
           )}
         </fieldset>
         <div className="form inline">
-          <label>{t('room')}<select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-          <label>{t('doctor')}<select value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+          <label>{t('doctor')}<select value={form.doctor} onChange={(e) => {
+            const room = roomOf(Number(e.target.value));
+            setForm({ ...form, doctor: e.target.value, room: room ? String(room) : form.room }); setConflicts(null);
+          }}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+          <label>{t('roomFromDoctor')}<select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
           <label>{t('assistant')}
             <select value={form.assistant} onChange={(e) => setForm({ ...form, assistant: e.target.value })}>
               <option value="">{t('assistantAuto')}</option><option value="0">{t('noAssistant')}</option>

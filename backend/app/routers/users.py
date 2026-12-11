@@ -5,7 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.deps import audit, current_user, get_db, get_in_tenant, require_role
-from app.models import ALL_ROLES, ASSISTANT, DOCTOR, OWNER, LoginSession, Tenant, User
+from app.models import ALL_ROLES, ASSISTANT, DOCTOR, OWNER, LoginSession, Room, Tenant, User
 from app.permissions import CATALOG, CONFIGURABLE_ROLES, clinic_permissions, save_clinic_permissions
 from app.routers.auth import password_hasher
 
@@ -20,6 +20,7 @@ class NewUser(BaseModel):
     role: str
     password: str = Field(min_length=MIN_PASSWORD, max_length=256)
     default_assistant_id: int | None = None
+    room_id: int | None = None
 
 
 class UserUpdate(BaseModel):
@@ -28,6 +29,8 @@ class UserUpdate(BaseModel):
     active: bool | None = None
     default_assistant_id: int | None = None
     clear_default_assistant: bool = False
+    room_id: int | None = None  # doctors: their room
+    clear_room: bool = False
 
 
 class NewPassword(BaseModel):
@@ -45,7 +48,7 @@ class PermissionsInput(BaseModel):
 
 def user_view(u: User) -> dict:
     return {"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role,
-            "active": u.active, "default_assistant_id": u.default_assistant_id}
+            "active": u.active, "default_assistant_id": u.default_assistant_id, "room_id": u.room_id}
 
 
 def end_sessions(db: Session, user_id: int, keep_hash: str | None = None) -> None:
@@ -81,8 +84,13 @@ def add_user(data: NewUser, user: User = Depends(current_user), db: Session = De
         if data.role != DOCTOR:
             raise HTTPException(422, "Only doctors have a default assistant")
         check_assistant(db, user, data.default_assistant_id)
+    if data.room_id:
+        if data.role != DOCTOR:
+            raise HTTPException(422, "Only doctors have a room")
+        get_in_tenant(db, Room, data.room_id, user)
     new = User(tenant_id=user.tenant_id, email=email, full_name=" ".join(data.full_name.split()), role=data.role,
-               password_hash=password_hasher.hash(data.password), default_assistant_id=data.default_assistant_id or None)
+               password_hash=password_hasher.hash(data.password), default_assistant_id=data.default_assistant_id or None,
+               room_id=data.room_id or None)
     db.add(new)
     db.flush()
     audit(db, user, "user.create", new.id, role=new.role)
@@ -106,6 +114,7 @@ def update_user(user_id: int, data: UserUpdate, user: User = Depends(current_use
         target.role = data.role
         if target.role != DOCTOR:
             target.default_assistant_id = None
+            target.room_id = None
         end_sessions(db, target.id)  # new role applies from the next sign-in
     if data.active is not None and data.active != target.active:
         target.active = changes["active"] = data.active
@@ -118,6 +127,13 @@ def update_user(user_id: int, data: UserUpdate, user: User = Depends(current_use
             raise HTTPException(422, "Only doctors have a default assistant")
         check_assistant(db, user, data.default_assistant_id)
         target.default_assistant_id = changes["default_assistant_id"] = data.default_assistant_id
+    if data.clear_room:
+        target.room_id = changes["room_id"] = None
+    elif data.room_id:
+        if target.role != DOCTOR:
+            raise HTTPException(422, "Only doctors have a room")
+        get_in_tenant(db, Room, data.room_id, user)
+        target.room_id = changes["room_id"] = data.room_id
     audit(db, user, "user.update", target.id, **changes)
     db.commit()
     return user_view(target)

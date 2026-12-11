@@ -6,15 +6,16 @@ export type Permission =
 
 export type Me = {
   email: string; full_name: string; role: Role; clinic: string; timezone: string; permissions: Permission[];
-  setup_completed: boolean; has_logo: boolean;
+  setup_completed: boolean; has_logo: boolean; id: number; room_id: number | null;
 };
 export type StaffUser = {
   id: number; email: string; full_name: string; role: Role; active: boolean; default_assistant_id: number | null;
+  room_id: number | null;
 };
 export type Assistant = { id: number; full_name: string };
 export type Room = { id: number; name: string };
 export type Patient = { id: number; name: string; phone: string };
-export type Doctor = { id: number; full_name: string; default_assistant_id: number | null };
+export type Doctor = { id: number; full_name: string; default_assistant_id: number | null; room_id: number | null };
 
 export type AppointmentStatus =
   | 'booked' | 'waiting' | 'called' | 'with_doctor' | 'reception' | 'completed' | 'cancelled' | 'no_show';

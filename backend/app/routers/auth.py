@@ -87,7 +87,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     clinic = db.get(Tenant, user.tenant_id)
-    return {"email": user.email, "full_name": user.full_name, "role": user.role,
+    return {"email": user.email, "full_name": user.full_name, "role": user.role, "id": user.id, "room_id": user.room_id,
             "clinic": clinic.name, "timezone": clinic.timezone,
             "permissions": sorted(user_permissions(db, user)), "setup_completed": clinic.setup_completed,
             "has_logo": clinic.logo is not None}

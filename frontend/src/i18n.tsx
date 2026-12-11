@@ -254,6 +254,21 @@ const text = {
   defaultVisitHint: ['تُستخدم فقط لرسم المواعيد على التقويم. الزيارة الفعلية تنتهي بضغطة الطبيب.', 'Only used to draw bookings on the calendar. The real visit ends when the doctor presses the button.'],
   actualSession: ['مدة الجلسة الفعلية', 'Actual session'],
   inSessionNow: ['الجلسة جارية', 'In session'],
+  // doctor's room & page
+  doctorRoom: ['غرفة الطبيب', "Doctor's room"],
+  roomFromDoctor: ['الغرفة (غرفة الطبيب تلقائياً)', "Room (the doctor's room by default)"],
+  errNoRoom: ['هذا الطبيب ليست له غرفة بعد. اختر الغرفة، أو حدد غرفته من شاشة الموظفين.', 'This doctor has no room yet. Choose a room, or set it in Staff.'],
+  myRoom: ['غرفتي', 'My room'],
+  noRoomAssigned: ['لم تُحدَّد لك غرفة بعد. اطلب من المالك تحديدها من شاشة الموظفين.', 'No room assigned yet. Ask the owner to set it in Staff.'],
+  currentPatient: ['المريض الحالي', 'Current patient'],
+  roomEmpty: ['الغرفة فارغة', 'The room is empty'],
+  callNextDoctor: ['استدعاء التالي', 'Call next patient'],
+  waitingForPatient: ['تم النداء — بانتظار دخول المريض', 'Called — waiting for the patient to come in'],
+  sessionTime: ['مدة الجلسة', 'Session time'],
+  nextInLine: ['التالي في الدور', 'Next in line'],
+  finishedWithMe: ['أنهيت جلستهم اليوم', 'Seen today'],
+  medicalSummary: ['ملخص طبي', 'Medical summary'],
+  noMedicalNotes: ['لا توجد حالات مرضية مسجّلة.', 'No medical conditions recorded.'],
   // calendar
   navCalendar: ['المواعيد', 'Appointments'],
   newAppointment: ['موعد جديد', 'New appointment'],
@@ -398,7 +413,7 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
       if (code === 'time_taken') return t('errTimeTaken');
       return t('errConflict');
     }
-    case 422: return t('errInvalid');
+    case 422: return (error.detail as { code?: string } | null)?.code === 'no_room' ? t('errNoRoom') : t('errInvalid');
     default: return t('errGeneric');
   }
 }

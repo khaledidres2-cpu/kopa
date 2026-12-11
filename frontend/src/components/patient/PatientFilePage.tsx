@@ -12,9 +12,10 @@ import PerioTab from '../clinical/PerioTab';
 import EndoTab from '../clinical/EndoTab';
 import TimelineTab from '../clinical/TimelineTab';
 import ConsentsTab from '../clinical/ConsentsTab';
+import { SmartAlerts, type Brief, type SmartAlert } from '../clinical/SmartAlerts';
 type Tab = 'details' | 'chart' | 'timeline' | 'plans' | 'perio' | 'endo' | 'rx' | 'lab' | 'consents' | 'medical' | 'allergies' | 'attachments' | 'visits';
 
-type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void };
+type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void; initialTab?: string | null };
 
 /** Warning shown at the top of the file and wherever the patient appears. */
 export function AllergyBanner({ allergies }: { allergies: Allergy[] }) {
@@ -30,11 +31,12 @@ export function AllergyBanner({ allergies }: { allergies: Allergy[] }) {
   );
 }
 
-export default function PatientFilePage({ me, patientId, rooms, onBack }: Props) {
+export default function PatientFilePage({ me, patientId, rooms, onBack, initialTab }: Props) {
   const { lang, t } = useLang();
   const can = (p: string) => me.permissions.includes(p as never);
   const [file, setFile] = useState<PatientFile | null>(null);
-  const [tab, setTab] = useState<Tab>('details');
+  const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'details');
+  const [alerts, setAlerts] = useState<SmartAlert[]>([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,8 +44,9 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
   const dateTimeFmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short' });
 
   useEffect(() => {
-    setFile(null); setTab('details');
+    setFile(null); setTab((initialTab as Tab) || 'details');
     api<PatientFile>(`patients/${patientId}`).then(setFile).catch((e) => setError(errorMessage(t, e)));
+    if (can('patients.medical')) api<Brief>(`patients/${patientId}/brief`).then((b) => setAlerts(b.alerts.filter((a) => a.code !== 'allergy'))).catch(() => setAlerts([]));
   }, [patientId]);
 
   // Always show the latest record: reload when coming back to the window or switching tabs
@@ -100,6 +103,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
         <button className="btn ghost" onClick={onBack}>{t('backToList')}</button>
       </div>
       {file.allergies && <AllergyBanner allergies={file.allergies} />}
+      <SmartAlerts alerts={alerts} compact onOpen={(x) => setTab(x as Tab)} />
 
       <div className="tabs" role="tablist">
         {tabs.filter((x) => x.show).map((x) => (

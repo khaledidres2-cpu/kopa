@@ -4,16 +4,18 @@ import { errorMessage, useLang, type TextKey } from '../i18n';
 import { addDays, minutesToHHMM, todayIn, zoned } from '../lib/clinicTime';
 import type { Appointment, Me, PatientFile, Room } from '../types';
 import { AllergyBanner } from './patient/PatientFilePage';
+import { SmartAlerts, type Brief } from './clinical/SmartAlerts';
 
 const POLL_MS = 5000;
 
 /** The doctor's own screen (tablet by the chair): current patient, one big button, next in line. */
-export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms: Room[]; onOpenPatient: (id: number) => void }) {
+export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms: Room[]; onOpenPatient: (id: number, tab?: string) => void }) {
   const { t } = useLang();
   const today = todayIn(me.timezone);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [flags, setFlags] = useState<number[]>([]);
   const [file, setFile] = useState<PatientFile | null>(null);
+  const [brief, setBrief] = useState<Brief | null>(null);
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,8 +43,9 @@ export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms
 
   // Medical summary of the patient in the chair (allergies first).
   useEffect(() => {
-    if (!current || !me.permissions.includes('patients.medical')) { setFile(null); return; }
+    if (!current || !me.permissions.includes('patients.medical')) { setFile(null); setBrief(null); return; }
     api<PatientFile>(`patients/${current.patient_id}`).then(setFile).catch(() => setFile(null));
+    api<Brief>(`patients/${current.patient_id}/brief`).then(setBrief).catch(() => setBrief(null)); // once per patient, not polled
   }, [current?.patient_id]);
 
   async function act(path: string, body: object = {}) {
@@ -93,6 +96,7 @@ export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms
               )}
               <button className="btn" onClick={() => onOpenPatient(current.patient_id)}>{t('patientFile')}</button>
             </div>
+            {brief && <Workspace brief={brief} open={(tab) => onOpenPatient(current.patient_id, tab)} />}
           </>
         ) : (
           <div className="doctor-empty">
@@ -134,6 +138,52 @@ export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms
             </div>
           ))}
         </section>
+      </div>
+    </div>
+  );
+}
+
+/** The doctor's workspace for the patient in the chair: smart alerts, what is next in the plan, open tasks,
+ *  lab work, last notes and prescription — each a click away from its tab. */
+function Workspace({ brief, open }: { brief: Brief; open: (tab: string) => void }) {
+  const { t } = useLang();
+  const alerts = brief.alerts.filter((a) => a.code !== 'allergy');
+  return (
+    <div className="workspace">
+      <SmartAlerts alerts={alerts} onOpen={open} />
+      <div className="ws-grid">
+        <section className="ws-box">
+          <h3>{t('wsNext')} <span className="muted num">({brief.planned_count})</span></h3>
+          {brief.next_items.length === 0 ? <p className="muted small">{t('wsNothingPlanned')}</p> : (
+            <ol className="plain">{brief.next_items.map((i) => (
+              <li key={i.id}><span className="badge num">{t('phase')} {i.phase}</span> {i.name} {i.tooth && <span className="num">· {i.tooth}{i.surfaces && ` ${i.surfaces}`}</span>}
+                {i.priority === 'urgent' && <span className="badge urgent"> !</span>}</li>
+            ))}</ol>
+          )}
+          <button className="btn small" onClick={() => open('plans')}>{t('tabPlans')}</button>
+        </section>
+        <section className="ws-box">
+          <h3>{t('wsTasks')}</h3>
+          {brief.tasks.length === 0 ? <p className="muted small">—</p> : <ul className="plain">{brief.tasks.map((x) => (
+            <li key={x.id}><span className="tag">{t(`task_${x.kind}` as TextKey)}</span> {x.title}{x.due_date && <span className="muted small num"> · {x.due_date}</span>}</li>))}</ul>}
+          {brief.labs.length > 0 && <>
+            <h3>{t('tabLab')}</h3>
+            <ul className="plain">{brief.labs.map((l) => <li key={l.id}><span className="num">{l.code}</span> {l.title} · {t(`lab_${l.status}` as TextKey)}</li>)}</ul>
+          </>}
+        </section>
+        <section className="ws-box">
+          <h3>{t('wsLastNotes')}</h3>
+          {brief.notes.length === 0 ? <p className="muted small">—</p> : <ul className="plain">{brief.notes.map((n) => (
+            <li key={n.id} className="small"><span className="muted num">{n.at.slice(0, 10)}</span> {n.tooth && <span className="badge num">{n.tooth}</span>} {n.body}</li>))}</ul>}
+          {brief.last_rx && <p className="small"><strong>℞</strong> {brief.last_rx.drugs.join('، ')} <span className="muted num">· {brief.last_rx.at.slice(0, 10)}</span></p>}
+          {brief.perio && <p className="small"><strong>{t('tabPerio')}:</strong> <span className="num">{brief.perio.date}</span> · {t('perioBop')} <span className="num">{brief.perio.bop_pct ?? '—'}%</span> · {t('perioSites6')} <span className="num">{brief.perio.sites_6}</span></p>}
+          {brief.endo.length > 0 && <p className="small"><strong>{t('tabEndo')}:</strong> {brief.endo.map((e) => <span key={e.id} className="badge num">{e.tooth}</span>)}</p>}
+        </section>
+      </div>
+      <div className="ws-actions">
+        {[['chart', 'tabChart'], ['timeline', 'tlAddNote'], ['rx', 'rxNew'], ['perio', 'tabPerio'], ['endo', 'tabEndo'], ['consents', 'tabConsents'], ['lab', 'tabLab']].map(([tab, label]) => (
+          <button key={tab} className="btn small" onClick={() => open(tab)}>{t(label as TextKey)}</button>
+        ))}
       </div>
     </div>
   );

@@ -17,6 +17,7 @@ import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
 import LibraryPage from './components/library/LibraryPage';
 import LabCenter, { LabAlertBanner } from './components/lab/LabCenter';
+import ReportsPage from './components/clinical/ReportsPage';
 import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
@@ -24,7 +25,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -41,6 +42,7 @@ export default function App() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [page, setPage] = useState<Page>('home');
   const [patientId, setPatientId] = useState<number | null>(null);
+  const [patientTab, setPatientTab] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [newPatientOpen, setNewPatientOpen] = useState(false);
@@ -93,8 +95,8 @@ export default function App() {
     setPage('home');
   }
 
-  function openPatient(id: number) {
-    setPatientId(id);
+  function openPatient(id: number, tab?: string) {
+    setPatientId(id); setPatientTab(tab ?? null);
     setPage('patient');
   }
 
@@ -108,6 +110,7 @@ export default function App() {
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
+    { page: 'reports', label: 'navReports', show: can('patients.medical') || can('reports.view') },
     { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
     { page: 'settings', label: 'navSettings', show: isOwner },
@@ -200,9 +203,10 @@ export default function App() {
             )}
             {page === 'calendar' && can('appointments.view') && <CalendarPage me={me} rooms={rooms} onOpenPatient={openPatient} />}
             {page === 'patient' && patientId !== null && (
-              <PatientFilePage me={me} patientId={patientId} rooms={rooms} onBack={() => setPage('home')} />
+              <PatientFilePage key={`${patientId}-${patientTab}`} me={me} patientId={patientId} rooms={rooms} initialTab={patientTab} onBack={() => setPage('home')} />
             )}
             {page === 'lab' && (can('lab.view') || can('lab.costs')) && <LabCenter me={me} rooms={rooms} onOpenPatient={openPatient} />}
+            {page === 'reports' && <ReportsPage me={me} onOpenPatient={openPatient} />}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}
             {page === 'library' && me && <LibraryPage me={me} onOpenPrices={isOwner ? () => setPage('settings') : undefined} />}

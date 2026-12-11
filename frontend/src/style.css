@@ -905,3 +905,23 @@ button.result:hover, button.result:focus-visible { background: color-mix(in srgb
 .consent-sig { margin-top: 24px; border-top: 1px solid #ccc; padding-top: 8px; }
 .consent-sig img { max-height: 90px; display: block; }
 @media (max-width: 640px) { .tl-new { grid-template-columns: 1fr; } }
+
+/* ---- smart alerts, doctor workspace, reports ---- */
+.smart-alerts { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.smart { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; border: 1px solid; }
+.smart .grow { flex: 1; }
+.smart.danger { background: #fef3f2; border-color: #fecdca; color: #7a271a; }
+.smart.warn { background: var(--warn-bg); border-color: #f5d48a; }
+.smart.info { background: #eff8ff; border-color: #b2ddff; color: #194185; }
+.dark .smart.danger { background: #3b1a17; color: #ffd3cd; border-color: #6b2a22; } .dark .smart.info { background: #12263a; color: #cfe6ff; border-color: #1e4466; }
+.smart-alerts.compact .smart { padding: 5px 10px; font-size: 14px; }
+.workspace { display: grid; gap: 10px; margin-top: 12px; }
+.ws-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.ws-box { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; background: var(--surface); }
+.ws-box h3 { margin: 0; font-size: 15px; }
+.ws-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.reports-page { display: grid; gap: 12px; }
+.worklist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.worklist .card { padding: 10px 12px; display: grid; gap: 6px; }
+.rep-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.rank h3 { font-size: 15px; margin: 0 0 6px; }

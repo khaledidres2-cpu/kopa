@@ -14,8 +14,8 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | 6 | Periodontal chart + root canal records | done |
 | 7 | Medical timeline + documented corrections | done |
 | 8 | Consents signed on screen + documents | done |
-| 9 | Doctor workspace: one screen, alerts, autosave, shortcuts, session timer, quick access | |
-| 10 | Notification centre, smart alerts/follow-ups, workflow automation, clinical reports dashboard | |
+| 9 | Doctor workspace | done |
+| 10 | KOPA Smart Engine (rules) + clinical reports + worklist | done |
 | 11 | Offline for suitable parts; backup coverage of new tables/attachments | |
 
 ## Unit 1 notes
@@ -102,3 +102,9 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Clinical notes: never edited; a correction is a new note with the reason (author or owner), the original stays struck through and marked corrected; void with reason. Device key: a resend is not a second note.
 - Consents: prepared from the consent library with patient/doctor/procedure/date/clinic filled in, text frozen with a SHA-256 fingerprint; signing checks the fingerprint (text shown = text signed), drawn PNG signature (finger/stylus/mouse, size-checked), patient or guardian (+ relationship, if the form allows), "read and understood" confirmation, witness = the staff member; then locked. Refuse with reason; withdraw (doctor/owner) with reason. Consent tasks from accepted plans have a Sign button and are closed by the signature. Printable with logo, signature, witness, fingerprint and the legal note (validity depends on local law).
 - Tests: test_records (2) + affected (plans, RLS, migrations) on SQLite + PostgreSQL; migration on a DB with data. Browser: note + correction, filters, sign from plan task, print, withdraw → shown in timeline, reception read-only.
+
+## Units 9 + 10 — Doctor workspace, Smart Engine, reports — done 2026-12-12 (built together at Khaled's request; no migration)
+- routers/insights.py. Smart Engine = fixed rules over the clinic's records, computed on request, never acting: allergies; anticoagulants/bleeding disorder, bisphosphonates, radiotherapy × planned extraction/implant/surgery; heart disease / hypertension / diabetes × invasive work; pregnancy; smoker × implant; consents waiting; overdue follow-ups; accepted plan with no upcoming booking; lab work not back before a fitting; lab drafts; root canal open > 30 days; perio recall (active disease, ≥ 3 months) / perio screening (diabetes or smoking, no exam). Each alert has level, text and the tab to open.
+- GET /patients/{id}/brief: alerts + next plan items + open tasks + lab orders + last notes + last prescription + last perio + open root canals. Doctor home: workspace under the patient in the chair (fetched once per patient, not polled) with one-click buttons to chart/note/prescription/perio/endo/consents/lab. Patient file shows the alerts strip under the allergy banner; "open" jumps to the tab.
+- Reports page (sidebar): follow-up worklist (patients with plans/tasks/open endo/visits in 7 days, capped 300, filter by level) and clinical report for a period (visits, patients seen, new patients, no-show %, procedures, top procedures/diagnoses/drugs, plan acceptance, consents, perio, endo, lab, per-doctor table; print). New permission reports.view (doctors by default, own numbers only); owner sees all.
+- Tests: test_insights + permissions/RLS on SQLite + PostgreSQL. Browser: doctor calls + starts session → workspace with 6 alerts and plan steps, tab jumps, patient-file alerts, worklist, own-only report, owner report.

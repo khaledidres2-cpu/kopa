@@ -27,13 +27,14 @@ CATALOG = (
     "appointments.view",   # see the schedule
     "appointments.book",   # book appointments
     "appointments.flow",   # check-in, call, cancel, no-show, complete (reception journey)
+    "reports.view",        # clinical reports and the follow-up worklist (doctors see only their own numbers)
     "audit.view",          # read the activity log
 )
 CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
 
 DEFAULTS: dict[str, set[str]] = {
     DOCTOR: {"patients.view", "patients.edit", "patients.medical", "patients.medical.edit", "attachments.upload",
-             "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage"},
+             "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage", "reports.view"},
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
                 "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage"},

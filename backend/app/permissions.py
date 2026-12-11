@@ -28,6 +28,11 @@ CATALOG = (
     "appointments.book",   # book appointments
     "appointments.flow",   # check-in, call, cancel, no-show, complete (reception journey)
     "reports.view",        # clinical reports and the follow-up worklist (doctors see only their own numbers)
+    "finance.view",        # see invoices, payments, quotes and patient balances
+    "finance.bill",        # make invoices and quotes, record payments
+    "finance.verify",      # confirm/reject transfers against the bank statement, refunds, voiding payments
+    "finance.reports",     # daily close, income reports, doctor shares
+    "finance.expenses",    # record clinic expenses
     "audit.view",          # read the activity log
 )
 CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
@@ -37,9 +42,11 @@ DEFAULTS: dict[str, set[str]] = {
              "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage", "reports.view"},
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
-                "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage"},
+                "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage",
+                "finance.view", "finance.bill"},
     ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view", "lab.view", "lab.manage"},
-    ACCOUNTANT: {"patients.view", "lab.costs"},
+    ACCOUNTANT: {"patients.view", "lab.costs", "finance.view", "finance.bill", "finance.verify", "finance.reports",
+                 "finance.expenses"},
 }
 
 # Doctors and assistants only ever see their own appointments/patients, whatever is granted.

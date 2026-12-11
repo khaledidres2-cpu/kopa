@@ -620,3 +620,164 @@ class ConsentForm(Base):
     voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+# --- Phase 3: finance --------------------------------------------------------------------------------
+# All amounts are kept in the clinic's base currency (SDG). A price or payment in USD is converted with the rate
+# saved on that invoice/payment, so a later rate change never alters old records. Issued documents are never
+# edited: they are voided with a reason (and a new one is made).
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("tenant_id", "number"), Index("ix_invoices_patient", "tenant_id", "patient_id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)        # given when issued; drafts have none
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="draft")          # draft | issued | void
+    usd_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    discount_reason: Mapped[str] = mapped_column(String(200), default="")
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    issued_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class InvoiceLine(Base):
+    __tablename__ = "invoice_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
+    service_id: Mapped[int | None] = mapped_column(ForeignKey("services.id"), nullable=True)
+    treatment_item_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_items.id"), nullable=True, index=True)
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    description: Mapped[str] = mapped_column(String(250))
+    tooth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    orig_currency: Mapped[str] = mapped_column(String(3), default="SDG")
+    orig_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))              # price as listed (SDG or USD)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))              # in SDG
+    cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))  # lab/materials estimate, SDG, whole line
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))                  # qty × unit_price
+
+
+class Payment(Base):
+    """Money received (kind=payment) or returned (kind=refund). Transfers whose method asks for a receipt or a
+    transaction number wait as 'pending' until the accountant/owner confirms them against the bank statement;
+    only confirmed money counts in balances and reports."""
+    __tablename__ = "payments"
+    __table_args__ = (UniqueConstraint("tenant_id", "number"), Index("ix_payments_patient", "tenant_id", "patient_id"),
+                      Index("ix_payments_reference", "tenant_id", "reference"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(7), default="payment")          # payment | refund
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"), nullable=True, index=True)
+    installment_id: Mapped[int | None] = mapped_column(ForeignKey("installments.id"), nullable=True)
+    method_id: Mapped[int] = mapped_column(ForeignKey("payment_methods.id"))
+    currency: Mapped[str] = mapped_column(String(3), default="SDG")
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))                  # in `currency`
+    usd_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    amount_sdg: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    reference: Mapped[str] = mapped_column(String(80), default="")           # transaction number (normalised)
+    receipt_hash: Mapped[str] = mapped_column(String(64), default="")        # SHA-256 of the transfer screenshot
+    status: Mapped[str] = mapped_column(String(9), default="confirmed")      # pending | confirmed | rejected | void
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    verified_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reject_reason: Mapped[str] = mapped_column(String(300), default="")
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class PaymentReceipt(Base):
+    """Screenshot of a transfer notice. Never public; served only to signed-in staff with finance access."""
+    __tablename__ = "payment_receipts"
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id"), primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    content_type: Mapped[str] = mapped_column(String(30))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Quote(Base):
+    """Cost estimate shown to the patient (from a treatment plan or a list of services). Its content is frozen
+    when sent (fingerprint), and it can be signed on screen at the clinic or through a private link that the
+    clinic sends and can cancel. An instalment schedule may be attached."""
+    __tablename__ = "quotes"
+    __table_args__ = (UniqueConstraint("tenant_id", "number"), Index("ix_quotes_patient", "tenant_id", "patient_id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_plans.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    lines: Mapped[str] = mapped_column(Text)                                  # JSON snapshot
+    usd_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Instalments: down payment now, the rest split into `installments` payments every `interval_days`.
+    down_payment: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    installments: Mapped[int] = mapped_column(Integer, default=0)
+    interval_days: Mapped[int] = mapped_column(Integer, default=30)
+    first_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="draft")          # draft | sent | signed | declined | void
+    body_hash: Mapped[str] = mapped_column(String(64), default="")
+    link_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signer_name: Mapped[str] = mapped_column(String(150), default="")
+    signature: Mapped[str] = mapped_column(Text, default="")
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signed_via: Mapped[str] = mapped_column(String(6), default="")           # clinic | link
+    decline_reason: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class Installment(Base):
+    """One due amount of a signed quote's schedule. What is paid is counted from confirmed payments linked to it."""
+    __tablename__ = "installments"
+    __table_args__ = (Index("ix_installments_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    quote_id: Mapped[int] = mapped_column(ForeignKey("quotes.id"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)                                # 0 = down payment
+    due_date: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+    __table_args__ = (Index("ix_expenses_day", "tenant_id", "spent_on"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    spent_on: Mapped[date] = mapped_column(Date)
+    category: Mapped[str] = mapped_column(String(40))     # rent | salaries | materials | lab | utilities | maintenance | other
+    description: Mapped[str] = mapped_column(String(250), default="")
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))                   # SDG
+    method_id: Mapped[int | None] = mapped_column(ForeignKey("payment_methods.id"), nullable=True)
+    lab_order_id: Mapped[int | None] = mapped_column(ForeignKey("lab_orders.id"), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")

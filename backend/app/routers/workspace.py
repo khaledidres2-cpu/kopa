@@ -143,6 +143,22 @@ def workspace(user: User = Depends(current_user), db: Session = Depends(get_db))
                          "subscription_until": (tenant.paid_until or tenant.trial_ends_on).isoformat()
                          if getattr(tenant, "paid_until", None) or getattr(tenant, "trial_ends_on", None) else None}
 
+    # ---- money (finance.view): today's takings, transfers waiting for verification, overdue instalments ----
+    if can("finance.view"):
+        from app.models import Installment, Payment
+        from app.routers.finance import installments_view, s as money_text
+        pays = db.execute(select(Payment.kind, Payment.status, Payment.amount_sdg).where(
+            Payment.tenant_id == t, Payment.created_at >= start, Payment.created_at < end)).all()
+        took = sum((a if k == "payment" else -a) for k, st_, a in pays if st_ == "confirmed")
+        pending = db.execute(select(func.count(Payment.id), func.coalesce(func.sum(Payment.amount_sdg), 0)).where(
+            Payment.tenant_id == t, Payment.status == "pending")).one()
+        due_rows = list(db.scalars(select(Installment).where(Installment.tenant_id == t, Installment.cancelled.is_(False),
+                                                             Installment.due_date < today)))
+        overdue = [x for x in installments_view(db, t, due_rows, today) if x["state"] == "overdue"]
+        out["finance"] = {"collected_today": money_text(took), "payments_today": sum(st_ == "confirmed" for _, st_, _ in pays),
+                          "pending_count": pending[0], "pending_sum": money_text(pending[1]),
+                          "overdue_installments": len(overdue)}
+
     # ---- latest actions (owner: whole clinic; others: their own) ----
     acts = select(AuditLog).where(AuditLog.tenant_id == t, AuditLog.action.notlike("%.view"), AuditLog.action != "timeline.view")
     if user.role != OWNER:

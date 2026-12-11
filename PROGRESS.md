@@ -120,3 +120,6 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Server: `GET /api/workspace` (role-aware counts/lists, no medical details for reception, owner sees clinic + storage + subscription + latest actions); brief gains `plan_progress`. Test: tests/test_workspace.py (SQLite + PostgreSQL).
 - Interface: shared kit (Kit.tsx), Clinical Studio for doctors, owner executive home, reception follow-up panel, assistant home, notification bell, unified search (patients + LAB codes, favourites, recent), shortcuts. No DB change.
 - Checked in a browser: every owner KPI opens its page; studio tools open and close without stopping the session timer; bell and LAB search open the lab order; Alt+N; English/dark; mobile. No page errors.
+
+# Phase 3 — Finance (started 2026-12-12 at Khaled's request while he sleeps; he approved moving on)
+Plan (units): 1 invoices + payments + receipts verification · 2 quotes with online e-signature + installments · 3 expenses, daily close, doctor shares, finance reports · 4 interface (patient account tab, finance page, accountant workspace, public quote page) · 5 review + one push.

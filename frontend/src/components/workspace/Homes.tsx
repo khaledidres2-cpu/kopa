@@ -5,6 +5,7 @@ import { api } from '../../api';
 import { roleLabel, useLang, type TextKey } from '../../i18n';
 import { zoned, minutesToHHMM } from '../../lib/clinicTime';
 import type { Me } from '../../types';
+import { useMoney } from '../finance/shared';
 import { Card, Icon, Kpi, RecentActions, SidePanel, WsHeader, type IconName } from './Kit';
 
 type Row = { patient_id: number; patient_name: string; title: string };
@@ -21,11 +22,13 @@ export type Workspace = {
   plans_waiting?: number; plans_waiting_list?: (Row & { since: string })[];
   clinic?: { patients: number; new_today: number; staff: Record<string, number>; storage_used: number; storage_quota: number; subscription_until: string | null };
   recent: { action: string; by: string; at: string }[];
+  finance?: { collected_today: string; payments_today: number; pending_count: number; pending_sum: string; overdue_installments: number };
 };
 export type Go = {
   page: (p: 'calendar' | 'patients' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'library') => void;
   patient: (id: number, tab?: string) => void;
   lab: (id: number) => void;
+  finance: (tab?: string) => void;
 };
 
 export function useWorkspace(reloadKey: unknown) {
@@ -76,6 +79,7 @@ const bytes = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `
 /** Owner executive workspace. Every figure opens what it counts. */
 export function OwnerHome({ me, go }: { me: Me; go: Go }) {
   const { t, lang } = useLang();
+  const money = useMoney();
   const { ws, failed } = useWorkspace(0);
   const [list, setList] = useState<'plans' | 'consents' | 'followups' | 'late' | null>(null);
   if (!ws) return <p className="muted">{failed ? t('wsFailed') : t('loading')}</p>;
@@ -88,6 +92,8 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
   if (ws.followups?.length) alerts.push({ icon: 'clock', tone: 'warn', text: t('wsAlertFollow').replace('{n}', String(ws.followups.length)), open: () => setList('followups') });
   if (ws.plans_waiting) alerts.push({ icon: 'plans', tone: 'warn', text: t('wsAlertPlans').replace('{n}', String(ws.plans_waiting)), open: () => setList('plans') });
   if (usedPct >= 80) alerts.push({ icon: 'files', tone: 'warn', text: t('wsAlertStorage').replace('{n}', String(usedPct)), open: () => go.page('settings') });
+  if (ws.finance?.pending_count) alerts.push({ icon: 'shield', tone: 'warn', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
+  if (ws.finance?.overdue_installments) alerts.push({ icon: 'calendar', tone: 'warn', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
   if (ws.rooms.some((r) => !r.doctor)) alerts.push({ icon: 'room', tone: 'info', text: t('wsAlertRoomNoDoctor'), open: () => go.page('users') });
 
   return (
@@ -101,6 +107,8 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
         <Kpi icon="done" label={t('csKpiDone')} value={v.completed} tone="good" onClick={() => go.page('calendar')} />
         <Kpi icon="plans" label={t('csKpiPlansWaiting')} value={ws.plans_waiting ?? 0} onClick={() => setList('plans')} />
         <Kpi icon="lab" label={t('wsKpiLabLate')} value={ws.lab_late?.length ?? 0} tone={ws.lab_late?.length ? 'bad' : ''} onClick={() => setList('late')} />
+        {ws.finance && <Kpi icon="done" label={t('finCollectedToday')} value={money(ws.finance.collected_today)} tone="good" onClick={() => go.finance('daily')} />}
+        {ws.finance && <Kpi icon="shield" label={t('finTabVerify')} value={ws.finance.pending_count} tone={ws.finance.pending_count ? 'warn' : ''} onClick={() => go.finance('verify')} />}
         <Kpi icon="reports" label={t('navReports')} value="↗" onClick={() => go.page('reports')} />
       </div>
       <div className="kw-grid">
@@ -238,6 +246,10 @@ export function NotificationBell({ me, go, reloadKey }: { me: Me; go: Go; reload
   ws?.lab_drafts?.forEach((o) => notes.push({ key: `ld${o.id}`, icon: 'lab', text: `${t('labAlertDrafts')}: ${o.code} · ${o.patient_name}`, open: () => go.lab(o.id) }));
   ws?.followups?.forEach((r, i) => notes.push({ key: `f${i}`, icon: 'clock', text: `${t('wsFollowups')}: ${r.patient_name} · ${r.title}`, open: () => go.patient(r.patient_id) }));
   ws?.consents?.forEach((r, i) => notes.push({ key: `c${i}`, icon: 'consents', text: `${t('wsConsents')}: ${r.patient_name} · ${r.title}`, open: () => go.patient(r.patient_id, 'consents') }));
+  if (ws?.finance?.pending_count && (me.role === 'owner' || me.permissions.includes('finance.verify' as never)))
+    notes.push({ key: 'fv', icon: 'shield', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
+  if (ws?.finance?.overdue_installments)
+    notes.push({ key: 'fi', icon: 'calendar', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
   if (me.role !== 'owner') ws?.plans_waiting_list?.forEach((r, i) => notes.push({ key: `p${i}`, icon: 'plans', text: `${t('csKpiPlansWaiting')}: ${r.patient_name}`, open: () => go.patient(r.patient_id, 'plans') }));
   return (
     <>
@@ -254,5 +266,41 @@ export function NotificationBell({ me, go, reloadKey }: { me: Me; go: Go; reload
         </SidePanel>
       )}
     </>
+  );
+}
+
+/** Accountant: money first — today's takings, transfers to verify, overdue instalments, then quick ways in. */
+export function AccountantHome({ me, go }: { me: Me; go: Go }) {
+  const { t } = useLang();
+  const money = useMoney();
+  const { ws, failed } = useWorkspace(0);
+  if (!ws) return <p className="muted">{failed ? t('wsFailed') : t('loading')}</p>;
+  const f = ws.finance;
+  const can = (p: string) => me.permissions.includes(p as never);
+  return (
+    <div className="kw-page">
+      <WsHeader title={t('wsAccountantTitle')} sub={me.full_name} />
+      {f && (
+        <div className="kw-kpis">
+          <Kpi icon="done" label={t('finCollectedToday')} value={money(f.collected_today)} tone="good" onClick={can('finance.reports') ? () => go.finance('daily') : undefined} />
+          <Kpi icon="activity" label={t('finPaymentsToday')} value={f.payments_today} onClick={() => go.finance('payments')} />
+          <Kpi icon="shield" label={t('finTabVerify')} value={f.pending_count} tone={f.pending_count ? 'warn' : ''} hint={money(f.pending_sum)}
+            onClick={can('finance.verify') ? () => go.finance('verify') : undefined} />
+          <Kpi icon="calendar" label={t('finOverdueInstallments')} value={f.overdue_installments} tone={f.overdue_installments ? 'bad' : ''} onClick={() => go.finance('installments')} />
+        </div>
+      )}
+      <div className="kw-grid">
+        <Card icon="grid" title={t('wsQuickAccess')}>
+          <div className="row start kw-links">
+            <button className="btn small" onClick={() => go.finance('invoices')}><Icon name="doc" size={15} /> {t('finInvoices')}</button>
+            {can('finance.reports') && <button className="btn small" onClick={() => go.finance('reports')}><Icon name="reports" size={15} /> {t('finTabReports')}</button>}
+            {can('finance.reports') && <button className="btn small" onClick={() => go.finance('shares')}><Icon name="doctor" size={15} /> {t('finTabShares')}</button>}
+            {can('finance.expenses') && <button className="btn small" onClick={() => go.finance('expenses')}><Icon name="tasks" size={15} /> {t('finTabExpenses')}</button>}
+            {can('lab.costs') && <button className="btn small" onClick={() => go.page('lab')}><Icon name="lab" size={15} /> {t('navLab')}</button>}
+          </div>
+        </Card>
+        <RecentActions rows={ws.recent} />
+      </div>
+    </div>
   );
 }

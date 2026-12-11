@@ -1,4 +1,5 @@
 import { remember } from '../../lib/recent';
+import AccountTab from '../finance/AccountTab';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
@@ -14,7 +15,7 @@ import EndoTab from '../clinical/EndoTab';
 import TimelineTab from '../clinical/TimelineTab';
 import ConsentsTab from '../clinical/ConsentsTab';
 import { SmartAlerts, type Brief, type SmartAlert } from '../clinical/SmartAlerts';
-type Tab = 'details' | 'chart' | 'timeline' | 'plans' | 'perio' | 'endo' | 'rx' | 'lab' | 'consents' | 'medical' | 'allergies' | 'attachments' | 'visits';
+type Tab = 'details' | 'chart' | 'timeline' | 'plans' | 'perio' | 'endo' | 'rx' | 'lab' | 'consents' | 'medical' | 'allergies' | 'attachments' | 'visits' | 'account';
 
 type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void; initialTab?: string | null };
 
@@ -85,6 +86,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
     { key: 'endo', label: 'tabEndo', show: file.can_see_medical },
     { key: 'rx', label: 'tabRx', show: file.can_see_medical },
     { key: 'consents', label: 'tabConsents', show: file.can_see_medical },
+    { key: 'account', label: 'tabAccount', show: can('finance.view') },
     { key: 'lab', label: 'tabLab', show: can('lab.view') },
     { key: 'medical', label: 'tabMedical', show: file.can_see_medical },
     { key: 'allergies', label: 'tabAllergies', show: file.can_see_medical },
@@ -122,6 +124,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
       {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
       {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
       {tab === 'timeline' && <TimelineTab me={me} patient={{ id: file.id, name: file.name }} />}
+      {tab === 'account' && <AccountTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'consents' && <ConsentsTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'perio' && <PerioTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'endo' && <EndoTab me={me} patient={{ id: file.id, name: file.name }} />}

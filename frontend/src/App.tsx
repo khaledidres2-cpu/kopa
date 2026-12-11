@@ -11,7 +11,7 @@ import AccountPage from './components/AccountPage';
 import SetupPage from './components/setup/SetupPage';
 import PatientFilePage from './components/patient/PatientFilePage';
 import QuickSearch, { type QuickSearchHandle } from './components/patient/QuickSearch';
-import { AssistantHome, NotificationBell, OwnerHome, ReceptionPanel, type Go } from './components/workspace/Homes';
+import { AccountantHome, AssistantHome, NotificationBell, OwnerHome, ReceptionPanel, type Go } from './components/workspace/Homes';
 import { clearRecent, remember, type RecentItem } from './lib/recent';
 import CalendarPage from './components/calendar/CalendarPage';
 import { QuickBooking } from './components/calendar/Dialogs';
@@ -19,6 +19,8 @@ import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
 import LibraryPage from './components/library/LibraryPage';
 import LabCenter from './components/lab/LabCenter';
+import FinancePage from './components/finance/FinancePage';
+import PublicQuote from './components/finance/PublicQuote';
 import ReportsPage from './components/clinical/ReportsPage';
 import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
@@ -27,7 +29,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'today' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'today' | 'finance' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -46,6 +48,7 @@ export default function App() {
   const [patientId, setPatientId] = useState<number | null>(null);
   const [patientTab, setPatientTab] = useState<string | null>(null);
   const [labOrder, setLabOrder] = useState<number | null>(null);
+  const [financeTab, setFinanceTab] = useState<string | null>(null);
   const search = useRef<QuickSearchHandle>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -73,7 +76,7 @@ export default function App() {
   const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
 
   useEffect(() => {
-    if (displayToken || isAdmin) return;
+    if (displayToken || isAdmin || window.location.pathname.startsWith('/quote/')) return;
     loadSession().catch(() => setMe(null)).finally(() => setChecked(true));
   }, []);
 
@@ -108,7 +111,8 @@ export default function App() {
     if (me) remember(me.id, item);
     if (item.kind === 'lab') openLab(item.id); else openPatient(item.id);
   }
-  const go: Go = { page: (p) => setPage(p), patient: openPatient, lab: openLab };
+  const go: Go = { page: (p) => setPage(p), patient: openPatient, lab: openLab,
+    finance: (tab) => { setFinanceTab(tab ?? null); setPage('finance'); } };
 
   // Keyboard shortcuts: "/" search, Alt+N new patient, Alt+B new booking (ignored while typing or inside a window).
   useEffect(() => {
@@ -133,6 +137,7 @@ export default function App() {
     { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
+    { page: 'finance', label: 'navFinance', show: can('finance.view') },
     { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
     { page: 'reports', label: 'navReports', show: can('patients.medical') || can('reports.view') },
     { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
@@ -141,6 +146,11 @@ export default function App() {
     { page: 'account', label: 'navAccount', show: true },
   ];
 
+  // A patient opens /quote/<secret> from the link the clinic sent: no sign-in, only that quote.
+  const quoteToken = window.location.pathname.startsWith('/quote/') ? decodeURIComponent(window.location.pathname.slice('/quote/'.length)) : null;
+  if (quoteToken) {
+    return <LangContext.Provider value={{ lang, t }}><PublicQuote token={quoteToken} /></LangContext.Provider>;
+  }
   if (displayToken) {
     return <LangContext.Provider value={{ lang, t }}><DisplayScreen token={displayToken} /></LangContext.Provider>;
   }
@@ -205,7 +215,7 @@ export default function App() {
               const current = page === m.page && !inWizard;
               return (
               <button key={m.page} className={`nav-item ${current ? 'current' : ''}`}
-                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setPage(m.page); }}>
+                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setFinanceTab(null); setPage(m.page); }}>
                 {t(m.label)}
               </button>
               );
@@ -221,10 +231,12 @@ export default function App() {
             {page === 'home' && (me.role === 'doctor' ? <DoctorPage me={me} rooms={rooms} onOpenPatient={openPatient} />
               : me.role === 'owner' ? <OwnerHome me={me} go={go} />
               : me.role === 'assistant' ? <AssistantHome me={me} go={go} />
+              : me.role === 'accountant' ? <AccountantHome me={me} go={go} />
               : <>
                 {can('appointments.view') && <ReceptionPanel me={me} go={go} reloadKey={reloadKey} />}
                 <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />
               </>)}
+            {page === 'finance' && can('finance.view') && <FinancePage key={financeTab ?? ''} me={me} onOpenPatient={openPatient} initialTab={financeTab ?? undefined} />}
             {page === 'today' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
             {page === 'patients' && can('patients.view') && (
               <PatientsPage me={me} reloadKey={reloadKey} onOpen={openPatient} onNew={() => setNewPatientOpen(true)}

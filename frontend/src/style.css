@@ -1023,3 +1023,54 @@ kbd { font-family: inherit; font-size: 11px; padding: 0 5px; border: 1px solid v
 @media (prefers-reduced-motion: reduce) { .kw-panel, .kw-kpi, .cs-tool { animation: none; transition: none; } }
 .side-by-side .ws-grid { grid-template-columns: 1fr; }
 .side-by-side .ws-side { position: static; max-height: none; }
+/* ---- Finance (Phase 3) ---- */
+.fin-lines, .fin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fin-lines th, .fin-lines td, .fin-table th, .fin-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: start; }
+.fin-lines th, .fin-table th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.fin-lines td.num, .fin-lines th.num, .fin-table td.num, .fin-table th.num { text-align: end; }
+.fin-lines tfoot td { border-bottom: 0; }
+.fin-lines tr.total td { font-weight: 700; font-size: 16px; border-top: 2px solid var(--green); }
+.fin-lines.schedule { margin-top: 10px; }
+.fin-table tr.clickable { cursor: pointer; } .fin-table tr.clickable:hover { background: var(--bg); }
+.fin-table tr.sub td { background: var(--bg); }
+.fin-form fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
+.fin-form legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.fin-edit-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fin-edit-row select { flex: 1 1 200px; } .fin-edit-row input { flex: 1 1 120px; min-width: 0; } .fin-edit-row input.short { flex: 0 0 70px; }
+input.short { width: 80px; }
+.fin-total { font-size: 17px; margin: 4px 0; }
+.fin-doc { display: grid; gap: 10px; }
+.fin-sign { display: grid; gap: 8px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.sign-pad { display: grid; gap: 6px; justify-items: start; }
+.sign-pad canvas { width: 100%; max-width: 520px; height: 170px; border: 2px dashed var(--border); border-radius: 12px; background: #fff; touch-action: none; }
+.sig-img { max-width: 260px; max-height: 110px; background: #fff; border-radius: 8px; }
+.fin-signed { display: grid; gap: 4px; }
+.pay-row { display: grid; gap: 4px; }
+.pay-actions { gap: 6px; flex-wrap: wrap; }
+.badge.st-pending, .badge.st-draft, .badge.st-sent, .badge.st-due { background: var(--warn-bg); color: #93610b; }
+.badge.st-confirmed, .badge.st-issued, .badge.st-signed, .badge.st-paid { background: color-mix(in srgb, #12b76a 15%, transparent); color: #067647; }
+.badge.st-rejected, .badge.st-void, .badge.st-declined, .badge.st-overdue, .badge.st-cancelled { background: #fef3f2; color: var(--danger); }
+.dark .badge.st-confirmed, .dark .badge.st-issued, .dark .badge.st-signed, .dark .badge.st-paid { color: #75e0a7; }
+.dark .badge.st-rejected, .dark .badge.st-void, .dark .badge.st-declined, .dark .badge.st-overdue, .dark .badge.st-cancelled { background: #3b1a17; }
+li.voided { opacity: .55; text-decoration: line-through; }
+.fin-period { gap: 8px; }
+.fin-expense-form { gap: 6px; flex-wrap: wrap; } .fin-expense-form input.grow { flex: 1 1 180px; }
+.fin-bars { display: flex; align-items: flex-end; gap: 4px; height: 160px; padding-top: 6px; overflow-x: auto; }
+.fin-bar { position: relative; flex: 1 0 18px; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+.fin-bar span { width: 7px; border-radius: 3px 3px 0 0; display: block; }
+.fin-bar .inv, .dot-key.inv { background: var(--gold); } .fin-bar .col, .dot-key.col { background: var(--green); }
+.fin-bar small { position: absolute; bottom: -18px; font-size: 10px; color: var(--muted); }
+.dot-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-start: 8px; vertical-align: middle; }
+.public-quote { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; padding: 18px; }
+.pq-head { display: flex; gap: 12px; align-items: center; border-bottom: 3px solid var(--green); padding-bottom: 10px; }
+.pq-head img { height: 56px; }
+.pq-head h1 { margin: 0; font-size: 22px; color: var(--green); }
+@media print {
+  .kw-panel { position: static !important; width: 100% !important; box-shadow: none !important; animation: none !important; }
+  .kw-panel-head { display: none; }
+  .fin-doc .print-header { display: flex !important; }
+}
+.agree-line { display: flex !important; align-items: center; gap: 8px; font-size: 14px; }
+.agree-line input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; }
+.account-tab label.row input[type=checkbox], .fin-form label.row input[type=checkbox] { width: auto; flex: none; }
+.kw-kpi-text strong { white-space: nowrap; font-size: clamp(17px, 1.6vw, 22px); }

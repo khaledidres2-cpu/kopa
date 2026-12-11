@@ -2,7 +2,9 @@ export type Role = 'owner' | 'doctor' | 'reception' | 'assistant' | 'accountant'
 
 export type Permission =
   | 'patients.view' | 'patients.create' | 'patients.edit' | 'patients.medical' | 'patients.medical.edit'
-  | 'attachments.upload' | 'clinical.edit' | 'library.edit' | 'appointments.view' | 'appointments.book' | 'appointments.flow' | 'audit.view';
+  | 'attachments.upload' | 'clinical.edit' | 'library.edit' | 'appointments.view' | 'appointments.book' | 'appointments.flow' | 'audit.view'
+  | 'lab.view' | 'lab.manage' | 'lab.costs' | 'reports.view'
+  | 'finance.view' | 'finance.bill' | 'finance.verify' | 'finance.reports' | 'finance.expenses';
 
 export type Me = {
   email: string; full_name: string; role: Role; clinic: string; timezone: string; permissions: Permission[];

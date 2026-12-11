@@ -1039,3 +1039,12 @@ def doctor_shares(date_from: date | None = None, date_to: date | None = None, us
     return {"from": d1.isoformat(), "to": d2.isoformat(), "basis": t.commission_basis, "deduct_costs": t.commission_deduct_costs,
             "doctors": [{**r, "name": dn.get(k, ""), "base": s(r["base"]), "costs": s(r["costs"]), "share": s(r["share"])}
                         for k, r in docs.items()]}
+
+
+@router.get("/public/quote/{token}/logo")
+def public_quote_logo(token: str, db: Session = Depends(get_db)):
+    q = quote_for_link(db, token)
+    clinic = db.get(Tenant, q.tenant_id)
+    if not clinic.logo:
+        raise HTTPException(404, "Record not found")
+    return Response(clinic.logo, media_type=clinic.logo_type or "image/png", headers={"X-Content-Type-Options": "nosniff"})

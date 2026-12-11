@@ -1079,3 +1079,4 @@ li.voided { opacity: .55; text-decoration: line-through; }
 .dark .money-strip.owes { background: #2a1a17; border-color: #6b2a22; }
 .money-strip .btn { margin-inline-start: auto; }
 .fin-edit-row label.row { flex: 1 1 220px; }
+.voided-row td { opacity: .5; text-decoration: line-through; } .tax-tile { display: grid; gap: 8px; margin-top: 12px; }

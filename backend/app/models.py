@@ -45,6 +45,11 @@ class Tenant(Base):
     # Doctor share options (calculated in Phase 3)
     commission_basis: Mapped[str] = mapped_column(String(20), default="collected")  # collected | invoiced
     commission_deduct_costs: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Tax on invoices and quotes (off by default; the clinic sets its own rate). Each invoice keeps the rate it used.
+    tax_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    tax_name: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    tax_number: Mapped[str] = mapped_column(String(60), default="", server_default="")
     setup_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     # --- Waiting-room display: the link token is stored only as a hash; owner can revoke.
     display_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
@@ -641,6 +646,8 @@ class Invoice(Base):
     subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
     discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
     discount_reason: Mapped[str] = mapped_column(String(200), default="")
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"), server_default="0")
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
     note: Mapped[str] = mapped_column(String(500), default="")
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -728,6 +735,8 @@ class Quote(Base):
     usd_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
+    tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"), server_default="0")
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Instalments: down payment now, the rest split into `installments` payments every `interval_days`.

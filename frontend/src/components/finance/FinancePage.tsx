@@ -182,7 +182,9 @@ function ReportsTab({ onOpenPatient }: { onOpenPatient: (id: number, tab?: strin
           <Kpi icon="gauge" label={t('finNet')} value={money(r.totals.net)} />
           <Kpi icon="alert" label={t('finOutstanding')} value={money(r.totals.outstanding)} tone={Number(r.totals.outstanding) ? 'warn' : ''} />
           <Kpi icon="tasks" label={t('finDiscounts')} value={money(r.totals.discounts)} />
+          {Number(r.totals.tax) > 0 && <Kpi icon="doc" label={t('taxCollected')} value={money(r.totals.tax)} />}
         </div>
+        <Performance from={from} to={to} />
         <Card icon="reports" title={t('finByDay')} empty={r.days.length ? false : t('wsNothing')}>
           <div className="fin-bars" role="img" aria-label={t('finByDay')}>{r.days.map((d) => (
             <div key={d.day} className="fin-bar" title={`${d.day} · ${t('finCollected')} ${money(d.collected)} · ${t('finInvoiced')} ${money(d.invoiced)}`}>
@@ -281,6 +283,29 @@ function ExpensesTab() {
               : <button className="btn small ghost" onClick={() => { const reason = window.prompt(t('finReasonPrompt')); if (reason) api(`expenses/${x.id}/void`, { reason }).then(load).catch((e) => setError(errorMessage(t, e))); }}>{t('finVoid')}</button>}</li>
         ))}</ul>
       )}
+    </Card>
+  );
+}
+
+type Perf = { totals: { completed: number; no_show: number; cancelled: number; booked: number }; no_show_rate: number | null;
+  doctors: { doctor_id: number; name: string; completed: number; no_show: number; cancelled: number; booked: number; revenue: string; no_show_rate: number | null }[] };
+
+/** Doctor performance and no-shows for the same period (counts only). */
+function Performance({ from, to }: { from: string; to: string }) {
+  const { t } = useLang();
+  const money = useMoney();
+  const [p, setP] = useState<Perf | null>(null);
+  useEffect(() => { api<Perf>(`finance/performance?date_from=${from}&date_to=${to}`).then(setP).catch(() => setP(null)); }, [from, to]);
+  if (!p) return null;
+  return (
+    <Card icon="doctor" title={t('perfTitle')} empty={p.doctors.length ? false : t('wsNothing')}>
+      <p className="small">{t('perfVisits')}: <span className="num">{p.totals.completed}</span> · {t('perfNoShow')}: <span className="num">{p.totals.no_show}</span>
+        {p.no_show_rate !== null && <> (<span className="num">{p.no_show_rate}%</span>)</>} · {t('perfCancelled')}: <span className="num">{p.totals.cancelled}</span></p>
+      <table className="fin-table"><thead><tr><th>{t('doctor')}</th><th className="num">{t('perfVisits')}</th><th className="num">{t('perfNoShow')}</th>
+        <th className="num">{t('perfCancelled')}</th><th className="num">{t('perfRevenue')}</th></tr></thead>
+        <tbody>{p.doctors.map((d) => <tr key={d.doctor_id}><td>{d.name}</td><td className="num">{d.completed}</td>
+          <td className="num">{d.no_show}{d.no_show_rate !== null && <span className="muted small"> ({d.no_show_rate}%)</span>}</td>
+          <td className="num">{d.cancelled}</td><td className="num">{money(d.revenue)}</td></tr>)}</tbody></table>
     </Card>
   );
 }

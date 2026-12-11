@@ -40,6 +40,14 @@ EXPENSE_CATEGORIES = ("rent", "salaries", "materials", "lab", "utilities", "main
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
+def tax_of(db: Session, user: User, taxable: Decimal) -> tuple[Decimal, Decimal]:
+    """(rate %, amount) for the clinic's current tax setting; (0, 0) when tax is off."""
+    t = db.get(Tenant, user.tenant_id)
+    if not t.tax_enabled or not t.tax_rate:
+        return Decimal(0), Decimal(0)
+    return t.tax_rate, money(taxable * t.tax_rate / 100)
+
+
 def money(x) -> Decimal:
     return Decimal(x or 0).quantize(CENT, rounding=ROUND_HALF_UP)
 
@@ -203,7 +211,8 @@ def invoice_view(db: Session, inv: Invoice, lines: list[InvoiceLine] | None = No
     out = {"id": inv.id, "number": inv.number, "code": f"INV-{inv.number:06d}" if inv.number else None,
            "patient_id": inv.patient_id, "doctor_id": inv.doctor_id, "quote_id": inv.quote_id, "status": inv.status,
            "usd_rate": str(inv.usd_rate) if inv.usd_rate else None, "subtotal": s(inv.subtotal), "discount": s(inv.discount),
-           "discount_reason": inv.discount_reason, "total": s(inv.total), "note": inv.note,
+           "discount_reason": inv.discount_reason, "tax_rate": str(inv.tax_rate), "tax_amount": s(inv.tax_amount),
+           "total": s(inv.total), "note": inv.note,
            "created_at": iso(inv.created_at), "issued_at": iso(inv.issued_at), "voided_at": iso(inv.voided_at),
            "void_reason": inv.void_reason, "created_by": inv.created_by, "issued_by": inv.issued_by}
     if paid is not None:
@@ -248,10 +257,11 @@ def make_invoice(db: Session, user: User, data: InvoiceInput) -> Invoice:
         raise HTTPException(422, {"code": "discount_too_big"})
     if data.discount > 0 and len(data.discount_reason.strip()) < 3:
         raise HTTPException(422, {"code": "reason_needed"})
+    tax_rate, tax = tax_of(db, user, subtotal - money(data.discount))
     inv = Invoice(tenant_id=user.tenant_id, patient_id=p.id, doctor_id=data.doctor_id, status="draft",
                   usd_rate=rate if any(ln.orig_currency == "USD" for ln in lines) else None, subtotal=subtotal,
-                  discount=money(data.discount), discount_reason=data.discount_reason.strip(), total=subtotal - money(data.discount),
-                  note=data.note.strip(), created_by=user.id)
+                  discount=money(data.discount), discount_reason=data.discount_reason.strip(), tax_rate=tax_rate, tax_amount=tax,
+                  total=subtotal - money(data.discount) + tax, note=data.note.strip(), created_by=user.id)
     db.add(inv)
     db.flush()
     for ln in lines:
@@ -602,6 +612,7 @@ def schedule(q: Quote) -> list[dict]:
 
 def quote_body(q: Quote) -> str:
     return json.dumps({"title": q.title, "lines": json.loads(q.lines), "subtotal": s(q.subtotal), "discount": s(q.discount),
+                       **({"tax": s(q.tax_amount), "tax_rate": str(q.tax_rate)} if q.tax_amount else {}),
                        "total": s(q.total), "valid_until": q.valid_until.isoformat() if q.valid_until else None,
                        "down_payment": s(q.down_payment), "installments": q.installments, "interval_days": q.interval_days,
                        "first_due": q.first_due.isoformat() if q.first_due else None}, ensure_ascii=False, sort_keys=True)
@@ -610,7 +621,7 @@ def quote_body(q: Quote) -> str:
 def quote_view(q: Quote, with_signature: bool = False) -> dict:
     return {"id": q.id, "number": q.number, "code": f"QT-{q.number:06d}", "patient_id": q.patient_id, "plan_id": q.plan_id,
             "title": q.title, "lines": json.loads(q.lines), "subtotal": s(q.subtotal), "discount": s(q.discount),
-            "total": s(q.total), "usd_rate": str(q.usd_rate) if q.usd_rate else None,
+            "tax_rate": str(q.tax_rate), "tax_amount": s(q.tax_amount), "total": s(q.total), "usd_rate": str(q.usd_rate) if q.usd_rate else None,
             "valid_until": q.valid_until.isoformat() if q.valid_until else None, "down_payment": s(q.down_payment),
             "installments": q.installments, "interval_days": q.interval_days,
             "first_due": q.first_due.isoformat() if q.first_due else None, "schedule": schedule(q), "status": q.status,
@@ -648,15 +659,16 @@ def create_quote(data: QuoteInput, user: User = Depends(current_user), db: Sessi
     if not lines:
         raise HTTPException(422, {"code": "no_lines"})
     subtotal = money(sum(Decimal(x["amount"]) for x in lines))
-    total = subtotal - money(data.discount)
-    if total < 0:
+    if money(data.discount) > subtotal:
         raise HTTPException(422, {"code": "discount_too_big"})
+    tax_rate, tax = tax_of(db, user, subtotal - money(data.discount))
+    total = subtotal - money(data.discount) + tax
     if data.down_payment > total or (data.down_payment < total and data.installments == 0 and data.down_payment > 0):
         raise HTTPException(422, {"code": "schedule_invalid"})
     q = Quote(tenant_id=user.tenant_id, number=next_number(db, user, Quote), patient_id=p.id, plan_id=plan.id if plan else None,
               title=data.title.strip() or (plan.title if plan else ""), lines=json.dumps(lines, ensure_ascii=False),
               usd_rate=rate if any(x["currency"] == "USD" for x in lines) else None, subtotal=subtotal,
-              discount=money(data.discount), total=total, valid_until=today_of(db, user) + timedelta(days=data.valid_days),
+              discount=money(data.discount), tax_rate=tax_rate, tax_amount=tax, total=total, valid_until=today_of(db, user) + timedelta(days=data.valid_days),
               down_payment=money(data.down_payment), installments=data.installments, interval_days=data.interval_days,
               first_due=data.first_due, created_by=user.id)
     db.add(q)
@@ -790,7 +802,7 @@ def public_view(db: Session, q: Quote) -> dict:
     clinic = db.get(Tenant, q.tenant_id)
     p = db.get(Patient, q.patient_id)
     v = quote_view(q)
-    return {k: v[k] for k in ("code", "title", "lines", "subtotal", "discount", "total", "valid_until", "down_payment",
+    return {k: v[k] for k in ("code", "title", "lines", "subtotal", "discount", "tax_rate", "tax_amount", "total", "valid_until", "down_payment",
                               "installments", "interval_days", "schedule", "status", "signed_at", "signer_name")} | {
         "clinic": clinic.name, "clinic_phone": clinic.phone, "clinic_address": clinic.address,
         "has_logo": bool(clinic.logo), "patient_name": p.name.split()[0] if p.name else "", "currency": clinic.base_currency}
@@ -858,8 +870,9 @@ def patient_account(patient_id: int, user: User = Depends(current_user), db: Ses
         TreatmentItem.tenant_id == t, TreatmentPlan.patient_id == p.id, TreatmentItem.status == "completed",
         TreatmentItem.billed.is_(False))).all()
     rate = clinic_rate(db, user)
+    clinic = db.get(Tenant, t)
     return {"patient_id": p.id, "patient_name": p.name, "balance": patient_balance(db, t, [p.id])[p.id],
-            "usd_rate": str(rate) if rate else None,
+            "usd_rate": str(rate) if rate else None, "tax_rate": str(clinic.tax_rate) if clinic.tax_enabled else "0",
             "invoices": [invoice_view(db, i, paid=paid.get(i.id, Decimal(0))) for i in invs],
             "payments": [payment_view(x, methods) for x in pays],
             "quotes": [quote_view(q) for q in quotes],
@@ -1021,6 +1034,7 @@ def summary(date_from: date | None = None, date_to: date | None = None, user: Us
     lab = db.scalar(select(func.count(Payment.id)).where(Payment.tenant_id == t, Payment.status == "pending")) or 0
     return {"from": d1.isoformat(), "to": d2.isoformat(),
             "totals": {"invoiced": s(sum(i.total for i in invs)), "discounts": s(sum(i.discount for i in invs)),
+                       "tax": s(sum(i.tax_amount for i in invs)),
                        "collected": s(collected), "expenses": s(spent), "net": s(collected - spent),
                        "outstanding": s(sum(v for _, v in debtors)), "pending_count": lab, "invoices": len(invs)},
             "days": [{"day": k, **{kk: s(vv) for kk, vv in v.items()}} for k, v in sorted(days.items())],
@@ -1077,7 +1091,7 @@ def doctor_shares(date_from: date | None = None, date_to: date | None = None, us
                 parts.append((inv, min(got[inv.id] / inv.total, Decimal(1))))
     docs: dict[int, dict] = {}
     for inv, frac in parts:
-        ratio = (inv.total / inv.subtotal) if inv.subtotal else Decimal(0)   # discount spread over the lines
+        ratio = ((inv.subtotal - inv.discount) / inv.subtotal) if inv.subtotal else Decimal(0)   # discount spread; tax excluded
         for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)):
             doc = ln.doctor_id or inv.doctor_id
             if not doc or (user.role == DOCTOR and doc != user.id):
@@ -1115,3 +1129,109 @@ def public_quote_logo(token: str, db: Session = Depends(get_db)):
     if not clinic.logo:
         raise HTTPException(404, "Record not found")
     return Response(clinic.logo, media_type=clinic.logo_type or "image/png", headers={"X-Content-Type-Options": "nosniff"})
+
+
+class TaxInput(BaseModel):
+    enabled: bool
+    rate: Decimal = Field(default=Decimal(0), ge=0, le=100, max_digits=5, decimal_places=2)
+    name: str = Field(default="", max_length=40)
+    number: str = Field(default="", max_length=60)
+
+
+def tax_view(t: Tenant) -> dict:
+    return {"enabled": t.tax_enabled, "rate": str(t.tax_rate), "name": t.tax_name, "number": t.tax_number}
+
+
+@router.get("/clinic/tax")
+def get_tax(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return tax_view(db.get(Tenant, user.tenant_id))
+
+
+@router.post("/clinic/tax")
+def set_tax(data: TaxInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Owner only. Applies to invoices and quotes made from now on; old ones keep the rate they used."""
+    if user.role != OWNER:
+        raise HTTPException(403, "Permission denied")
+    t = db.get(Tenant, user.tenant_id)
+    before = tax_view(t)
+    t.tax_enabled, t.tax_rate, t.tax_name, t.tax_number = data.enabled, data.rate, data.name.strip(), data.number.strip()
+    audit(db, user, "clinic.tax", None, before=before, after=tax_view(t))
+    db.commit()
+    return tax_view(t)
+
+
+@router.get("/patients/{patient_id:int}/statement")
+def statement(patient_id: int, date_from: date | None = None, date_to: date | None = None, user: User = Depends(current_user),
+              db: Session = Depends(get_db)):
+    """Patient statement: every issued invoice (+), confirmed payment (−) and refund (+) in order with a running
+    balance. Voided documents are listed for the record but do not move the balance."""
+    require_permission(db, user, "finance.view")
+    p = get_patient(db, user, patient_id)
+    t = user.tenant_id
+    tz = ZoneInfo(db.get(Tenant, t).timezone)
+    rows = []
+    for i in db.scalars(select(Invoice).where(Invoice.tenant_id == t, Invoice.patient_id == p.id, Invoice.status != "draft")):
+        rows.append({"at": i.issued_at, "kind": "invoice", "code": f"INV-{i.number:06d}", "amount": i.total,
+                     "counts": i.status == "issued", "note": i.void_reason})
+    methods = dict(db.execute(select(PaymentMethod.id, PaymentMethod.name).where(PaymentMethod.tenant_id == t)).all())
+    for x in db.scalars(select(Payment).where(Payment.tenant_id == t, Payment.patient_id == p.id)):
+        rows.append({"at": x.created_at, "kind": x.kind, "code": f"RCT-{x.number:06d}", "amount": x.amount_sdg,
+                     "counts": x.status == "confirmed", "note": methods.get(x.method_id, "") if x.status in ("confirmed", "pending") else x.void_reason or x.reject_reason,
+                     "status": x.status})
+    rows.sort(key=lambda r: as_utc(r["at"]))
+    balance, opening, out = Decimal(0), None, []
+    for r in rows:
+        day = as_utc(r["at"]).astimezone(tz).date()
+        delta = (r["amount"] if r["kind"] in ("invoice", "refund") else -r["amount"]) if r["counts"] else Decimal(0)
+        if date_from and day < date_from:
+            balance += delta
+            continue
+        if date_to and day > date_to:
+            continue
+        if opening is None:
+            opening = balance
+        balance += delta
+        out.append({"day": day.isoformat(), "kind": r["kind"], "code": r["code"], "amount": s(r["amount"]),
+                    "counts": r["counts"], "status": r.get("status", "issued" if r["counts"] else "void"), "note": r["note"],
+                    "balance": s(balance)})
+    clinic = db.get(Tenant, t)
+    return {"patient_name": p.name, "patient_phone": p.phone, "opening": s(opening if opening is not None else balance),
+            "closing": s(balance), "rows": out, "from": date_from.isoformat() if date_from else None,
+            "to": date_to.isoformat() if date_to else None, "tax_number": clinic.tax_number}
+
+
+@router.get("/finance/performance")
+def performance(date_from: date | None = None, date_to: date | None = None, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    """Doctor performance and attendance in a period: visits completed, no-shows, cancellations, revenue invoiced
+    (lines done by the doctor, after discount, without tax) and the clinic's no-show rate. Counts only, no patient data."""
+    require_permission(db, user, "finance.reports")
+    from app.models import Appointment
+    d1, d2 = period(db, user, date_from, date_to)
+    a, b = day_bounds(db, user, d1, d2)
+    t = user.tenant_id
+    visits = db.execute(select(Appointment.doctor_id, Appointment.status, func.count(Appointment.id)).where(
+        Appointment.tenant_id == t, Appointment.start >= a, Appointment.start < b).group_by(Appointment.doctor_id, Appointment.status)).all()
+    docs: dict[int, dict] = {}
+    for doc, status, n in visits:
+        row = docs.setdefault(doc, {"completed": 0, "no_show": 0, "cancelled": 0, "booked": 0, "revenue": Decimal(0)})
+        row["booked"] += n
+        if status in ("completed", "no_show", "cancelled"):
+            row[status] += n
+    invs = list(db.scalars(select(Invoice).where(Invoice.tenant_id == t, Invoice.status == "issued", Invoice.issued_at >= a,
+                                                 Invoice.issued_at < b)))
+    for inv in invs:
+        ratio = ((inv.subtotal - inv.discount) / inv.subtotal) if inv.subtotal else Decimal(0)
+        for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)):
+            doc = ln.doctor_id or inv.doctor_id
+            if doc:
+                docs.setdefault(doc, {"completed": 0, "no_show": 0, "cancelled": 0, "booked": 0, "revenue": Decimal(0)})["revenue"] += ln.amount * ratio
+    dn = names(db, User, docs.keys())
+    total = {k: sum(r[k] for r in docs.values()) for k in ("completed", "no_show", "cancelled", "booked")}
+    finished = total["completed"] + total["no_show"]
+    return {"from": d1.isoformat(), "to": d2.isoformat(), "totals": total,
+            "no_show_rate": round(100 * total["no_show"] / finished, 1) if finished else None,
+            "doctors": sorted(({"doctor_id": k, "name": dn.get(k, ""), **{x: r[x] for x in ("completed", "no_show", "cancelled", "booked")},
+                                "revenue": s(r["revenue"]),
+                                "no_show_rate": round(100 * r["no_show"] / (r["completed"] + r["no_show"]), 1) if r["completed"] + r["no_show"] else None}
+                               for k, r in docs.items() if k), key=lambda r: -Decimal(r["revenue"]))}

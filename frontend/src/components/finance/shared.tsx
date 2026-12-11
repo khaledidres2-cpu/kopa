@@ -6,7 +6,7 @@ export type Line = { id?: number; description: string; tooth: number | null; qty
   orig_price: string; unit_price: string; amount: string; doctor_id?: number | null; phase?: number };
 export type Invoice = { id: number; number: number | null; code: string | null; patient_id: number; patient_name?: string;
   doctor_id: number | null; status: 'draft' | 'issued' | 'void'; usd_rate: string | null; subtotal: string; discount: string;
-  discount_reason: string; total: string; paid?: string; remaining?: string; note: string; created_at: string;
+  discount_reason: string; tax_rate?: string; tax_amount?: string; total: string; paid?: string; remaining?: string; note: string; created_at: string;
   issued_at: string | null; voided_at: string | null; void_reason: string; lines?: Line[];
   payments?: Payment[]; staff?: Record<string, string>; patient_phone?: string };
 export type Payment = { id: number; number: number; code: string; kind: 'payment' | 'refund'; patient_id: number; patient_name?: string;
@@ -15,7 +15,7 @@ export type Payment = { id: number; number: number; code: string; kind: 'payment
   status: 'pending' | 'confirmed' | 'rejected' | 'void'; note: string; created_at: string; by?: string; reject_reason: string; void_reason: string };
 export type ScheduleRow = { seq: number; due_date: string | null; amount: string };
 export type Quote = { id: number; number: number; code: string; patient_id: number; plan_id: number | null; title: string; lines: Line[];
-  subtotal: string; discount: string; total: string; valid_until: string | null; down_payment: string; installments: number;
+  subtotal: string; discount: string; tax_rate?: string; tax_amount?: string; total: string; valid_until: string | null; down_payment: string; installments: number;
   interval_days: number; schedule: ScheduleRow[]; status: 'draft' | 'sent' | 'signed' | 'declined' | 'void'; link_active: boolean;
   signer_name: string; signed_at: string | null; signed_via: string; decline_reason: string; void_reason: string;
   signature?: string; patient_name?: string; token?: string; created_at?: string };
@@ -72,7 +72,7 @@ export function SignaturePad({ onChange }: { onChange: (png: string) => void }) 
 }
 
 /** Lines + totals table used on screen, in print and on the public quote page. */
-export function LinesTable({ lines, subtotal, discount, total }: { lines: Line[]; subtotal: string; discount: string; total: string }) {
+export function LinesTable({ lines, subtotal, discount, total, taxRate, taxAmount }: { lines: Line[]; subtotal: string; discount: string; total: string; taxRate?: string; taxAmount?: string }) {
   const { t } = useLang();
   const money = useMoney();
   return (
@@ -85,6 +85,7 @@ export function LinesTable({ lines, subtotal, discount, total }: { lines: Line[]
       <tfoot>
         {Number(discount) > 0 && <><tr><td colSpan={4}>{t('finSubtotal')}</td><td className="num">{money(subtotal)}</td></tr>
           <tr><td colSpan={4}>{t('finDiscount')}</td><td className="num">− {money(discount)}</td></tr></>}
+        {Number(taxAmount) > 0 && <tr><td colSpan={4}>{t('taxLine')} (<span className="num">{Number(taxRate)}%</span>)</td><td className="num">{money(taxAmount)}</td></tr>}
         <tr className="total"><td colSpan={4}>{t('finTotal')}</td><td className="num">{money(total)}</td></tr>
       </tfoot>
     </table>

@@ -3,7 +3,7 @@ import { ApiError } from '../../api';
 import { errorMessage, useLang } from '../../i18n';
 import { type Line, LinesTable, type ScheduleRow, ScheduleTable, SignaturePad } from './shared';
 
-type PublicQuoteData = { code: string; title: string; lines: Line[]; subtotal: string; discount: string; total: string; valid_until: string | null;
+type PublicQuoteData = { code: string; title: string; lines: Line[]; subtotal: string; discount: string; tax_rate?: string; tax_amount?: string; total: string; valid_until: string | null;
   schedule: ScheduleRow[]; status: string; signed_at: string | null; signer_name: string; clinic: string; clinic_phone: string;
   clinic_address: string; patient_name: string };
 
@@ -43,7 +43,7 @@ export default function PublicQuote({ token }: { token: string }) {
       </header>
       <h2>{t('finQuote')} <span className="num">{q.code}</span></h2>
       <p>{t('finHello').replace('{name}', q.patient_name)} {q.title && <>— {q.title}</>}</p>
-      <LinesTable lines={q.lines} subtotal={q.subtotal} discount={q.discount} total={q.total} />
+      <LinesTable lines={q.lines} subtotal={q.subtotal} discount={q.discount} total={q.total} taxRate={q.tax_rate} taxAmount={q.tax_amount} />
       <ScheduleTable rows={q.schedule} />
       {q.valid_until && <p className="muted small">{t('finValidUntil')} <span className="num">{q.valid_until}</span></p>}
       {q.status === 'signed' ? (

@@ -197,3 +197,29 @@ def test_doctor_price_and_one_step_checkout(client):
     assert r["invoice"]["code"] == "INV-000002" and r["payment"]["status"] == "confirmed"
     assert r["balance"] == {"invoiced": "80000.00", "paid": "20000.00", "pending": "0.00", "due": "60000.00"}
     assert client.get(f"/api/patients/{pid}/account").json()["unbilled"] == []
+
+
+def test_tax_statement_and_performance(client):
+    pid, plan, rct, fill, cash, bankak = prepare(client)
+    assert client.post("/api/clinic/tax", json={"enabled": True, "rate": "10", "name": "ضريبة القيمة المضافة", "number": "TX-1"}).json()["rate"] == "10.00"
+    client.post("/api/commissions", json={"doctor_id": DOCTOR_1, "kind": "percent", "value": "40"})
+    client.login_as("reception")
+    assert client.post("/api/clinic/tax", json={"enabled": False}).status_code == 403
+    inv = client.post("/api/invoices", json={"patient_id": pid, "treatment_item_ids": [rct["id"]], "issue": True, "discount": "10000",
+                                             "discount_reason": "خصم", "doctor_id": DOCTOR_1}).json()
+    assert (inv["tax_rate"], inv["tax_amount"], inv["total"]) == ("10.00", "4000.00", "44000.00")   # (50000-10000)+10%
+    pay(client, pid, cash, "30000", invoice_id=inv["id"])
+    pay(client, pid, bankak, "5000", reference="ST1", receipt=png(9))                       # pending: not in the balance
+    st = client.get(f"/api/patients/{pid}/statement").json()
+    assert [(r["kind"], r["amount"], r["balance"]) for r in st["rows"]] == [
+        ("invoice", "44000.00", "44000.00"), ("payment", "30000.00", "14000.00"), ("payment", "5000.00", "14000.00")]
+    assert st["closing"] == "14000.00"
+    client.login_as("owner")
+    client.post("/api/clinic/tax", json={"enabled": False})
+    # doctor shares ignore tax: 40% rule on (50000 - 10000)
+    client.post("/api/clinic/commission-options", json={"basis": "invoiced", "deduct_costs": False})
+    shares = client.get("/api/finance/doctor-shares").json()
+    assert [(d["base"], d["share"]) for d in shares["doctors"]] == [("40000.00", "16000.00")]
+    perf = client.get("/api/finance/performance").json()
+    assert perf["doctors"][0]["doctor_id"] == DOCTOR_1 and perf["doctors"][0]["revenue"] == "40000.00"
+    assert client.get("/api/finance/summary").json()["totals"]["tax"] == "4000.00"

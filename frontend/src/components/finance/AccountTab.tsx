@@ -8,7 +8,7 @@ import { localDay, type Balance, type InstallmentRow, type Invoice, LinesTable, 
   schedulePreview, SignaturePad, useMoney, useStatusLabel } from './shared';
 
 type Unbilled = { id: number; name: string; tooth: number | null; price: string; currency: string; plan: string; completed_at: string | null };
-type Account = { patient_id: number; patient_name: string; balance: Balance; usd_rate: string | null; invoices: Invoice[];
+type Account = { patient_id: number; patient_name: string; balance: Balance; usd_rate: string | null; tax_rate: string; invoices: Invoice[];
   payments: Payment[]; quotes: Quote[]; installments: InstallmentRow[]; unbilled: Unbilled[]; plans: { id: number; title: string }[] };
 
 const can = (me: Me, p: string) => me.role === 'owner' || me.permissions.includes(p as never);
@@ -25,6 +25,7 @@ export default function AccountTab({ me, patient, onChanged }: { me: Me; patient
   const [dialog, setDialog] = useState<null | { kind: 'checkout' } | { kind: 'invoice' } | { kind: 'payment'; invoice?: number; installment?: number; refund?: boolean } | { kind: 'quote' }>(null);
   const [openInvoice, setOpenInvoice] = useState<number | null>(null);
   const [openQuote, setOpenQuote] = useState<number | null>(null);
+  const [statementOpen, setStatementOpen] = useState(false);
   const load = () => api<Account>(`patients/${patient.id}/account`).then((a) => { setAcc(a); setError(''); onChanged?.(); }).catch((e) => setError(errorMessage(t, e)));
   useEffect(() => { load(); }, [patient.id]);
   if (!acc) return error ? <p className="alert">{error}</p> : <p className="muted">{t('loading')}</p>;
@@ -48,6 +49,7 @@ export default function AccountTab({ me, patient, onChanged }: { me: Me; patient
           <button className="btn" onClick={() => setDialog({ kind: 'payment' })}>{t('finRecordPayment')}</button>
           <button className="btn ghost" onClick={() => setDialog({ kind: 'invoice' })}>{t('finNewInvoice')}</button>
           <button className="btn" onClick={() => setDialog({ kind: 'quote' })}>{t('finNewQuote')}</button>
+          <button className="btn ghost" onClick={() => setStatementOpen(true)}>{t('finStatement')}</button>
           {can(me, 'finance.verify') && Number(b.paid) > 0 && <button className="btn ghost" onClick={() => setDialog({ kind: 'payment', refund: true })}>{t('finRefund')}</button>}
         </div>
       )}
@@ -95,6 +97,7 @@ export default function AccountTab({ me, patient, onChanged }: { me: Me; patient
       {dialog?.kind === 'quote' && <QuoteDialog patient={patient} account={acc} onClose={() => setDialog(null)} onDone={done} />}
       {openInvoice && <InvoicePanel me={me} id={openInvoice} onClose={() => { setOpenInvoice(null); load(); }}
         onPay={(id) => setDialog({ kind: 'payment', invoice: id })} />}
+      {statementOpen && <StatementPanel me={me} patientId={patient.id} onClose={() => setStatementOpen(false)} />}
       {openQuote && <QuotePanel me={me} id={openQuote} onClose={() => { setOpenQuote(null); load(); }} />}
     </div>
   );
@@ -146,7 +149,8 @@ export function CheckoutDialog({ patient, account, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!method && methods[0]) setMethod(String(methods[0].id)); }, [methods]);
   const chosen = Object.entries(items);
-  const total = chosen.reduce((a, [, v]) => a + Number(v || 0), 0) + lines.reduce((a, l) => a + toSdg(l.price, l.currency) * l.qty, 0) - Number(discount || 0);
+  const net = chosen.reduce((a, [, v]) => a + Number(v || 0), 0) + lines.reduce((a, l) => a + toSdg(l.price, l.currency) * l.qty, 0) - Number(discount || 0);
+  const total = Math.round(net * (1 + Number(account.tax_rate) / 100) * 100) / 100;
   const pay = paid ?? String(Math.max(total, 0));
   const m = methods.find((x) => x.id === Number(method));
   const paying = Number(pay) > 0;
@@ -185,6 +189,7 @@ export function CheckoutDialog({ patient, account, onClose, onDone }: {
         <div className="row start"><label>{t('finDiscount')}<input className="num" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
           {Number(discount) > 0 && <label className="grow">{t('finDiscountReason')}<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}</div>
         <p className="fin-total">{t('finTotal')}: <strong className="num">{money(total)}</strong>
+          {Number(account.tax_rate) > 0 && <span className="muted small"> · {t('taxIncluded').replace('{n}', String(Number(account.tax_rate)))}</span>}
           {Number(account.balance.due) !== 0 && <span className="muted small"> · {t('finEarlierBalance')} <span className="num">{money(account.balance.due)}</span></span>}</p>
         <fieldset><legend>{t('finPaidNow')}</legend>
           <div className="row start">
@@ -346,7 +351,7 @@ function InvoiceDialog({ patient, account, preselected, onClose, onDone }: {
     const conv = (p: string, c: string) => Number(p || 0) * (c === 'USD' ? rate : 1);
     return account.unbilled.filter((u) => items.includes(u.id)).reduce((a, u) => a + conv(u.price, u.currency), 0)
       + lines.reduce((a, l) => a + conv(l.price, l.currency) * l.qty, 0) - Number(discount || 0);
-  }, [items, lines, discount]);
+  }, [items, lines, discount]) * (1 + Number(account.tax_rate) / 100);
   async function save(issue: boolean) {
     setBusy(true); setError('');
     try {
@@ -485,7 +490,7 @@ function QuoteDialog({ patient, account, onClose, onDone }: { patient: { id: num
       setPlanTotal((p?.items ?? []).filter((i) => i.status !== 'cancelled').reduce((a, i) => a + Number(i.price) * (i.currency === 'USD' ? rate : 1), 0));
     }).catch(() => setPlanTotal(0));
   }, [plan]);
-  const total = planTotal + lines.reduce((a, l) => a + Number(l.price || 0) * l.qty * (l.currency === 'USD' ? rate : 1), 0) - Number(discount || 0);
+  const total = (planTotal + lines.reduce((a, l) => a + Number(l.price || 0) * l.qty * (l.currency === 'USD' ? rate : 1), 0) - Number(discount || 0)) * (1 + Number(account.tax_rate) / 100);
   const preview = schedulePreview(total, Number(down || 0), count, every);
   async function save() {
     setBusy(true); setError('');
@@ -515,7 +520,8 @@ function QuoteDialog({ patient, account, onClose, onDone }: { patient: { id: num
           </div>
           <ScheduleTable rows={preview} />
         </fieldset>
-        <p className="fin-total">{t('finTotal')}: <strong className="num">{money(total)}</strong></p>
+        <p className="fin-total">{t('finTotal')}: <strong className="num">{money(total)}</strong>
+          {Number(account.tax_rate) > 0 && <span className="muted small"> · {t('taxIncluded').replace('{n}', String(Number(account.tax_rate)))}</span>}</p>
         {error && <p className="alert">{error}</p>}
         <div className="row"><button className="btn primary" disabled={busy} onClick={save}>{t('save')}</button></div>
       </div>
@@ -543,7 +549,7 @@ export function InvoicePanel({ me, id, onClose, onPay }: { me: Me; id: number; o
           <p className="no-print"><span className={`badge st-${inv.status}`}>{label('inv', inv.status)}</span>
             {inv.void_reason && <span className="muted"> · {inv.void_reason}</span>}</p>
           <p><strong>{t('patient')}:</strong> {inv.patient_name}{inv.patient_phone && <span className="num"> · {inv.patient_phone}</span>}</p>
-          <LinesTable lines={inv.lines ?? []} subtotal={inv.subtotal} discount={inv.discount} total={inv.total} />
+          <LinesTable lines={inv.lines ?? []} subtotal={inv.subtotal} discount={inv.discount} total={inv.total} taxRate={inv.tax_rate} taxAmount={inv.tax_amount} />
           {inv.discount_reason && <p className="small muted">{t('finDiscountReason')}: {inv.discount_reason}</p>}
           {inv.usd_rate && <p className="small muted">{t('finRate')}: <span className="num">{inv.usd_rate}</span></p>}
           {inv.status === 'issued' && <p><strong>{t('finPaid')}:</strong> <span className="num">{money(inv.paid)}</span> · <strong>{t('finRemaining')}:</strong> <span className="num">{money(inv.remaining)}</span></p>}
@@ -596,7 +602,7 @@ function QuotePanel({ me, id, onClose }: { me: Me; id: number; onClose: () => vo
           <p className="no-print"><span className={`badge st-${q.status}`}>{label('quote', q.status)}</span>
             {q.valid_until && <span className="muted small"> · {t('finValidUntil')} <span className="num">{q.valid_until}</span></span>}</p>
           <p><strong>{t('patient')}:</strong> {q.patient_name} {q.title && <>· {q.title}</>}</p>
-          <LinesTable lines={q.lines} subtotal={q.subtotal} discount={q.discount} total={q.total} />
+          <LinesTable lines={q.lines} subtotal={q.subtotal} discount={q.discount} total={q.total} taxRate={q.tax_rate} taxAmount={q.tax_amount} />
           <ScheduleTable rows={q.schedule} />
           {q.status === 'signed' && <div className="fin-signed"><p>{t('finSignedBy')} <strong>{q.signer_name}</strong> · <span className="num">{localDay(q.signed_at, me.timezone)}</span>
             · {t(q.signed_via === 'link' ? 'finViaLink' : 'finViaClinic')}</p>{q.signature && <img src={q.signature} alt={t('signature')} className="sig-img" />}</div>}
@@ -619,6 +625,56 @@ function QuotePanel({ me, id, onClose }: { me: Me; id: number; onClose: () => vo
               <button className="btn primary" disabled={!sig || name.trim().length < 2} onClick={() => act(`quotes/${q.id}/sign`, { signer_name: name, signature: sig })}>{t('finAgreeSign')}</button>
             </div>
           )}
+        </div>
+      )}
+    </SidePanel>
+  );
+}
+
+type Statement = { patient_name: string; patient_phone: string; opening: string; closing: string; tax_number: string;
+  rows: { day: string; kind: 'invoice' | 'payment' | 'refund'; code: string; amount: string; counts: boolean; status: string; note: string; balance: string }[] };
+
+/** Patient statement (printable): invoices, payments and refunds in order with the running balance. */
+function StatementPanel({ me, patientId, onClose }: { me: Me; patientId: number; onClose: () => void }) {
+  const { t } = useLang();
+  const money = useMoney();
+  const label = useStatusLabel();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [st, setSt] = useState<Statement | null>(null);
+  useEffect(() => {
+    api<Statement>(`patients/${patientId}/statement?${from ? `date_from=${from}&` : ''}${to ? `date_to=${to}` : ''}`).then(setSt).catch(() => setSt(null));
+  }, [from, to]);
+  return (
+    <SidePanel title={t('finStatement')} icon="doc" onClose={onClose}>
+      <div className="row start no-print fin-period">
+        <label>{t('from')}<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>{t('to')}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <button className="btn" onClick={() => window.print()}>{t('print')}</button>
+      </div>
+      {st && (
+        <div className="print-scope fin-doc">
+          <PrintHead me={me} title={t('finStatement')} code={null} date={localDay(new Date().toISOString(), me.timezone)} />
+          <p><strong>{t('patient')}:</strong> {st.patient_name}{st.patient_phone && <span className="num"> · {st.patient_phone}</span>}</p>
+          <table className="fin-lines">
+            <thead><tr><th>{t('date')}</th><th>{t('finDocument')}</th><th className="num">{t('finDebit')}</th><th className="num">{t('finCreditCol')}</th><th className="num">{t('finBalance')}</th></tr></thead>
+            <tbody>
+              <tr><td colSpan={4}>{t('finOpening')}</td><td className="num">{money(st.opening)}</td></tr>
+              {st.rows.map((r, i) => (
+                <tr key={i} className={r.counts ? '' : 'voided-row'}>
+                  <td className="num">{r.day}</td>
+                  <td>{r.kind === 'invoice' ? t('finInvoice') : r.kind === 'refund' ? t('finRefund') : t('finPaymentWord')} <span className="num">{r.code}</span>
+                    {!r.counts && <span className="muted small"> ({label(r.kind === 'invoice' ? 'inv' : 'pay', r.status)})</span>}
+                    {r.note && <span className="muted small"> · {r.note}</span>}</td>
+                  <td className="num">{r.kind !== 'payment' ? money(r.amount) : ''}</td>
+                  <td className="num">{r.kind === 'payment' ? money(r.amount) : ''}</td>
+                  <td className="num">{money(r.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr className="total"><td colSpan={4}>{Number(st.closing) < 0 ? t('finCredit') : t('finDueNow')}</td><td className="num">{money(Math.abs(Number(st.closing)))}</td></tr></tfoot>
+          </table>
+          {st.tax_number && <p className="small muted">{t('taxNumber')}: <span className="num">{st.tax_number}</span></p>}
         </div>
       )}
     </SidePanel>

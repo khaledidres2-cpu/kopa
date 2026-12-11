@@ -20,6 +20,7 @@ CATALOG = (
     "patients.medical.edit",  # edit medical history and allergies
     "attachments.upload",  # upload X-rays, photos and reports
     "clinical.edit",       # record diagnoses and treatments on the dental chart (Phase 2)
+    "library.edit",        # manage the central libraries (diagnoses, procedures, medications, ...)
     "appointments.view",   # see the schedule
     "appointments.book",   # book appointments
     "appointments.flow",   # check-in, call, cancel, no-show, complete (reception journey)
@@ -29,7 +30,7 @@ CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
 
 DEFAULTS: dict[str, set[str]] = {
     DOCTOR: {"patients.view", "patients.edit", "patients.medical", "patients.medical.edit", "attachments.upload",
-             "appointments.view", "clinical.edit"},
+             "appointments.view", "clinical.edit", "library.edit"},
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
                 "attachments.upload", "appointments.view", "appointments.book", "appointments.flow"},

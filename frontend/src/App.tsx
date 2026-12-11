@@ -15,13 +15,14 @@ import CalendarPage from './components/calendar/CalendarPage';
 import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
+import LibraryPage from './components/library/LibraryPage';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
 import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -104,6 +105,7 @@ export default function App() {
     { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
+    { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
     { page: 'settings', label: 'navSettings', show: isOwner },
     { page: 'account', label: 'navAccount', show: true },
@@ -197,6 +199,7 @@ export default function App() {
             )}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}
+            {page === 'library' && me && <LibraryPage me={me} onOpenPrices={isOwner ? () => setPage('settings') : undefined} />}
             {page === 'settings' && isOwner && (
               <SetupPage me={me} rooms={rooms} mode="settings" onRoomsChanged={async () => { await loadSession(); }}
                 onFinished={async () => { await loadSession(); }} />

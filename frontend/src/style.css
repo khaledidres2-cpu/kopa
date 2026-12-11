@@ -421,3 +421,11 @@ details.section > *:not(summary) { margin-top: 10px; }
   .tooth-chart .slot { fill: none !important; stroke: none !important; }
   @page { size: A4 landscape; margin: 12mm; }
 }
+
+/* Libraries */
+.library-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.library-list > li { display: flex; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line, #eaecf0); }
+.library-list > li.dimmed { opacity: .55; }
+.star { border: 0; background: transparent; font-size: 20px; line-height: 1; color: #d0d5dd; cursor: pointer; padding: 4px; }
+.star.on { color: var(--gold); }
+.star:focus-visible { outline: 2px solid var(--green); border-radius: 6px; }

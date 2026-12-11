@@ -340,3 +340,32 @@ class ToothFinding(Base):
     removed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     removed_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class LibraryItem(Base):
+    """One entry of the clinic's central libraries. `kind` says which library; `data` holds that kind's
+    fields as JSON (validated per kind in routers/library.py). Never deleted: archived (active=False),
+    because records keep pointing at it."""
+    __tablename__ = "library_items"
+    __table_args__ = (Index("ix_library_items_kind", "tenant_id", "kind", "active"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))   # diagnosis | procedure | medication | lab | note | template | instruction | consent
+    name: Mapped[str] = mapped_column(String(200))
+    search_key: Mapped[str] = mapped_column(String(400), default="")
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)  # suggested starter content not yet reviewed
+    usage_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LibraryFavorite(Base):
+    __tablename__ = "library_favorites"
+    __table_args__ = (UniqueConstraint("user_id", "item_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("library_items.id"))

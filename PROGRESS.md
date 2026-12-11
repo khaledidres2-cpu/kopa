@@ -7,7 +7,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | # | Unit | Status |
 |---|------|--------|
 | 1 | Interactive dental chart (FDI, permanent/primary/mixed, surfaces + roots, multi-select, colours/symbols, tooth details + history, X-ray links, before/after by date, undo/redo, draft recovery, approve batch, print) | ✅ 2026-12-11 |
-| 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | next |
+| 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | ✅ 2026-12-11 |
 | 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | |
 | 4 | Prescriptions: library, templates, dose/route/duration, allergy alerts, reuse as draft, doctor-only approval, print/PDF | |
 | 5 | Lab board (kanban): links, specs/shade/material, dates, cost, remakes + reasons, delay alerts, attachments, print | |
@@ -24,3 +24,10 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Permission `clinical.edit` (doctors by default). Drafts on device: `lib/drafts.ts` (`kopa.draft.<user>.*`, wiped at sign-out).
 - Backup restore test now runs on PostgreSQL 18.
 - Tests: tests/test_chart.py (6) + affected suites on SQLite + PostgreSQL; browser-checked.
+
+## Unit 2 notes
+- One table `library_items` (kind + validated JSON per kind) + per-person `library_favorites` (migration 0012, isolation policies). Archived, never deleted.
+- Prices are not duplicated: a procedure links to the price list (`service_id`) and shows its live price.
+- Order: favourites → most used (`mark_used()` for later units) → name. Arabic-variant search, all words must match.
+- Starter content (owner button): Arabic diagnoses, procedures (auto-linked to price list by name, with aftercare + consent links), 7 common medicines, aftercare, 4 consents, notes, 2 templates; only for empty sections; all marked “needs review” until a person saves them.
+- Permission `library.edit` (doctors by default). Tests: tests/test_library.py (4) on SQLite + PostgreSQL; browser-checked.

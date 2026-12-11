@@ -1,6 +1,6 @@
 # Kopa — project record (read this first)
 
-Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. Owner: Khaled (not a developer — explain in simple Arabic, run commands yourself, list manual steps exactly).
+Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. Owner: Khaled (not a developer — explain in simple Arabic, run commands yourself, list manual steps exactly). Reply to him in Arabic only, with no English words at all.
 
 ## Approved decisions
 - Five-phase plan from the original brief. One phase at a time; tests + how-to-try + owner approval after each; git commit after each successful step.
@@ -32,9 +32,9 @@ Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user manag
 - API: Render free web service, Frankfurt (`render.yaml`, `backend/start.sh`: alembic upgrade → demo seed if KOPA_DEMO=1 → uvicorn). Sleeps after 15 min idle (~1 min wake).
 - Database: Neon free PostgreSQL (choose AWS Frankfurt region).
 - Render env: DATABASE_URL (Neon), APP_ORIGIN (exact Netlify https address, no trailing slash), KOPA_DEMO_PASSWORD (Khaled's own; public default DemoOnly123! must not be used online).
-- Simulated locally on PostgreSQL 16: start script, migrations, secure cookie, origin check, restart without duplicate seed — all OK. Real deployment not done yet; Sudan reachability unverified.
+- Simulated locally on PostgreSQL 16: start script, migrations, secure cookie, origin check, restart without duplicate seed — all OK. LIVE 2026-12-11: https://kopa-clink.netlify.app (owner login works, demo data, fake only). Sudan reachability still unverified. Neon password was exposed in a screenshot — Khaled advised to reset it.
 - GitHub repo khaledidres2-cpu/kopa: v0.4 pushed 2026-12-11 (old v0.1 upload kept in history via merge). Claude GitHub app installed; Claude can push. Recommend the repo be private.
 
 ## Next
-1. Khaled creates Neon/Render/Netlify accounts → deploy trial with fake data only → test from Sudan.
+1. Test the live trial from Sudan; Khaled resets Neon password.
 2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.

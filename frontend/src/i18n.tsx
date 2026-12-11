@@ -372,6 +372,11 @@ const text = {
   errSiteConfig: ['تعذر الدخول: عنوان الموقع غير مضبوط في إعدادات الخادم. تواصل مع الدعم الفني.', 'Sign-in blocked: the site address is not configured on the server. Contact support.'],
   errForbidden: ['ليست لديك صلاحية لهذا الإجراء.', 'You do not have permission for this.'],
   errConflict: ['يوجد تعارض: الوقت أو الغرفة أو الطبيب محجوز، أو الخطوة غير مسموحة الآن.', 'Conflict: time, room or doctor is taken, or this step is not allowed now.'],
+  errRoomBusyWho: ['الغرفة مشغولة الآن بالمريض {name} (رقم {num}). اضغط «دخل للطبيب» أو «تراجع عن النداء» له أولاً، أو انتظر حتى ينهي الطبيب جلسته.', 'The room is taken by {name} (no. {num}). Use "In the chair" or "Undo call" for them first, or wait for the doctor to end the session.'],
+  errDoctorBusyWho: ['الطبيب مشغول الآن مع المريض {name} (رقم {num}) في {room}.', 'The doctor is with {name} (no. {num}) in {room}.'],
+  staleTitle: ['زيارات بقيت مفتوحة من أيام سابقة', 'Visits left open from earlier days'],
+  staleHint: ['هذه زيارات لم تُغلق في يومها. لا تؤثر على غرف اليوم، لكن أغلقها لتبقى السجلات صحيحة.', 'These were not closed on their day. They do not block today, but close them to keep records right.'],
+  closeVisit: ['إغلاق الزيارة', 'Close visit'],
   errRoomBusy: ['الغرفة مشغولة بمريض آخر. اضغط «دخل للطبيب» أو «تراجع عن النداء» للمريض الموجود فيها أولاً.', 'The room has another patient. Use "In the chair" or "Undo call" for that patient first.'],
   errDoctorBusy: ['الطبيب مشغول الآن مع مريض في غرفة أخرى. انتظر حتى ينهي الجلسة.', 'The doctor is with a patient in another room. Wait until the session ends.'],
   errStepChanged: ['تغيّرت حالة هذا الموعد من جهاز آخر، وتم تحديث الصفحة. حاول مرة أخرى إن لزم.', 'This visit was changed from another device; the page was refreshed.'],
@@ -407,8 +412,10 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
     case 403: return context === 'login' ? t('errSiteConfig') : t('errForbidden');
     case 409: {
       const code = (error.detail as { code?: string } | null)?.code;
-      if (code === 'room_busy') return t('errRoomBusy');
-      if (code === 'doctor_busy') return t('errDoctorBusy');
+      const d = error.detail as { patient_name?: string; queue_number?: number | null; room?: string } | null;
+      const fill = (text: string) => text.replace('{name}', d?.patient_name ?? '').replace('{num}', String(d?.queue_number ?? '—')).replace('{room}', d?.room ?? '');
+      if (code === 'room_busy') return d?.patient_name ? fill(t('errRoomBusyWho')) : t('errRoomBusy');
+      if (code === 'doctor_busy') return d?.patient_name ? fill(t('errDoctorBusyWho')) : t('errDoctorBusy');
       if (code === 'step_not_allowed') return t('errStepChanged');
       if (code === 'time_taken') return t('errTimeTaken');
       return t('errConflict');

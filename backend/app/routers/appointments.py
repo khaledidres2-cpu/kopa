@@ -238,15 +238,29 @@ def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user
     return appointment_view(appt)
 
 
-def occupied_by(db: Session, appt: Appointment) -> str | None:
-    """'room_busy' if another patient is in this room, 'doctor_busy' if the doctor is with someone else."""
-    other = db.scalar(select(Appointment).where(
+def clinic_day_start(db: Session, tenant_id: int) -> datetime:
+    """Midnight today in the clinic's timezone, as UTC. Queue and room state reset every day."""
+    tz = ZoneInfo(db.get(Tenant, tenant_id).timezone)
+    return datetime.combine(datetime.now(tz).date(), time.min, tz).astimezone(timezone.utc)
+
+
+def today_activity(db: Session, tenant_id: int):
+    """Visits whose state changed today. Older open visits are 'stale' and never block a room."""
+    return Appointment.status_changed_at >= clinic_day_start(db, tenant_id)
+
+
+def occupied_by(db: Session, appt: Appointment) -> dict | None:
+    """Who is in this room (or with this doctor) right now — today only."""
+    row = db.execute(select(Appointment, Patient.name).join(Patient, Patient.id == Appointment.patient_id).where(
         Appointment.tenant_id == appt.tenant_id, Appointment.id != appt.id,
-        Appointment.status.in_(IN_ROOM_STATUSES),
-        (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1))
-    if other is None:
+        Appointment.status.in_(IN_ROOM_STATUSES), today_activity(db, appt.tenant_id),
+        (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1)).first()
+    if row is None:
         return None
-    return "room_busy" if other.room_id == appt.room_id else "doctor_busy"
+    other, name = row
+    room = db.get(Room, other.room_id)
+    return {"code": "room_busy" if other.room_id == appt.room_id else "doctor_busy",
+            "patient_name": name, "queue_number": other.queue_number, "room": room.name if room else ""}
 
 
 def next_queue_number(db: Session, tenant: Tenant) -> int:
@@ -259,8 +273,8 @@ def next_queue_number(db: Session, tenant: Tenant) -> int:
 
 
 def apply_status(db: Session, user: User, appt: Appointment, new_status: str) -> None:
-    if new_status in IN_ROOM_STATUSES and (reason := occupied_by(db, appt)):  # never two patients in one room / with one doctor
-        raise HTTPException(409, {"code": reason})
+    if new_status in IN_ROOM_STATUSES and (occupant := occupied_by(db, appt)):  # never two patients in one room / with one doctor
+        raise HTTPException(409, occupant)
     previous = appt.status
     now = datetime.now(timezone.utc)
     if new_status == WAITING and previous == BOOKED:          # arrival: take a number, join the end of the line
@@ -289,8 +303,40 @@ class QueueAction(BaseModel):
 
 def waiting_line(db: Session, tenant_id: int, room_id: int) -> list[Appointment]:
     return db.scalars(select(Appointment).where(
-        Appointment.tenant_id == tenant_id, Appointment.room_id == room_id, Appointment.status == WAITING)
-        .order_by(Appointment.queue_order, Appointment.id)).all()
+        Appointment.tenant_id == tenant_id, Appointment.room_id == room_id, Appointment.status == WAITING,
+        today_activity(db, tenant_id)).order_by(Appointment.queue_order, Appointment.id)).all()
+
+
+OPEN_STATUSES = (WAITING, CALLED, WITH_DOCTOR, AT_RECEPTION)
+
+
+@router.get("/appointments/stale")
+def stale_visits(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Visits left open on an earlier day (e.g. 'called' but never finished). Shown to reception to close."""
+    require_permission(db, user, "appointments.flow")
+    begin = clinic_day_start(db, user.tenant_id)
+    rows = db.execute(select(Appointment, Patient.name).join(Patient, Patient.id == Appointment.patient_id).where(
+        Appointment.tenant_id == user.tenant_id, Appointment.status.in_(OPEN_STATUSES),
+        (Appointment.status_changed_at < begin) | Appointment.status_changed_at.is_(None))
+        .order_by(Appointment.start).limit(100)).all()
+    return [appointment_view(a, name) for a, name in rows]
+
+
+@router.post("/appointments/{appointment_id:int}/close-stale")
+def close_stale(appointment_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Close a visit left open on an earlier day: seen visits become 'completed', never-seen ones 'no_show'."""
+    require_permission(db, user, "appointments.flow")
+    lock_clinic_schedule(db, user)
+    appt = get_in_tenant(db, Appointment, appointment_id, user)
+    changed = as_utc(appt.status_changed_at) if appt.status_changed_at else None
+    if appt.status not in OPEN_STATUSES or (changed and changed >= clinic_day_start(db, user.tenant_id)):
+        raise HTTPException(409, {"code": "step_not_allowed"})
+    previous = appt.status
+    appt.status = COMPLETED if previous in (WITH_DOCTOR, AT_RECEPTION) else NO_SHOW
+    appt.status_changed_at = datetime.now(timezone.utc)
+    audit(db, user, "appointment.close_stale", appt.id, previous=previous, to=appt.status)
+    db.commit()
+    return appointment_view(appt)
 
 
 @router.post("/appointments/{appointment_id:int}/queue")

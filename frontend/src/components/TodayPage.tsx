@@ -18,6 +18,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [flags, setFlags] = useState<number[]>([]);
+  const [stale, setStale] = useState<Appointment[]>([]);
   const [alerts, setAlerts] = useState<{ id: number; roomId: number; text: string }[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,6 +40,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
       }
       previous.current = new Map(a.map((x) => [x.id, x.status]));
       setAppointments(a); setDoctors(d);
+      if (canFlow) setStale(await api<Appointment[]>('appointments/stale'));
       if (me.permissions.includes('patients.medical')) setFlags(await api<number[]>('patients/allergy-flags'));
       setError('');
     } catch (e) { setError(errorMessage(t, e)); }
@@ -198,6 +200,22 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
             ))}
           </div>
         </section>
+      )}
+
+      {stale.length > 0 && (
+        <details className="card">
+          <summary><strong>{t('staleTitle')}</strong> <span className="num muted">({stale.length})</span></summary>
+          <p className="muted small">{t('staleHint')}</p>
+          <div className="visit-rows">
+            {stale.map((a) => (
+              <div key={a.id} className="visit-row">
+                <span className="num small">{a.start.slice(0, 10)}</span>
+                <div className="visit-who">{who(a, `${roomName(a.room_id)} · ${t(a.status)}`)}</div>
+                <button className="btn small" disabled={busy} onClick={() => act(`appointments/${a.id}/close-stale`, {})}>{t('closeVisit')}</button>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {by('completed', 'no_show').length > 0 && (

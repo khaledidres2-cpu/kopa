@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
 import {
@@ -7,7 +7,7 @@ import {
 } from '../../lib/dental';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/drafts';
 import type { Me } from '../../types';
-import ToothChart, { type Mark, type Selection } from './ToothChart';
+import ToothChart, { useToothSelection, type Mark } from './ToothChart';
 
 export type Finding = {
   id: number; tooth: number; part: string; surfaces: string; code: string; status: Status; note: string;
@@ -35,8 +35,8 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
   const [ops, setOps] = useState<Op[]>([]);
   const [undone, setUndone] = useState<Op[][]>([]);
   const [history, setHistory] = useState<Op[][]>([]);
-  const [selection, setSelection] = useState<Selection>(new Map());
   const [focus, setFocus] = useState<number | null>(null);
+  const { selection, setSelection, onTooth, onSurface } = useToothSelection(setFocus);
   const [code, setCode] = useState('caries');
   const [status, setStatus] = useState<Status>('diagnosed');
   const [note, setNote] = useState('');
@@ -154,29 +154,6 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
     setRestored(false);
   }
 
-  const onTooth = (tooth: number, part: 'tooth' | 'root', e: MouseEvent | KeyboardEvent) => {
-    const multi = e.ctrlKey || e.metaKey || e.shiftKey;
-    setSelection((prev) => {
-      const next = new Map(multi ? prev : []);
-      if (multi && next.has(tooth)) next.delete(tooth);
-      else next.set(tooth, { surfaces: new Set(), root: part === 'root' });
-      return next;
-    });
-    setFocus(tooth);
-  };
-  const onSurface = (tooth: number, surface: Surface, e: MouseEvent) => {
-    const multi = e.ctrlKey || e.metaKey || e.shiftKey;
-    setSelection((prev) => {
-      const keep = multi || (prev.size === 1 && prev.has(tooth));
-      const next = new Map(keep ? prev : []);
-      const current = next.get(tooth) ?? { surfaces: new Set<Surface>(), root: false };
-      const surfaces = new Set(current.surfaces);
-      if (surfaces.has(surface)) surfaces.delete(surface); else surfaces.add(surface);
-      next.set(tooth, { ...current, surfaces });
-      return next;
-    });
-    setFocus(tooth);
-  };
   const selectRow = (which: 'upper' | 'lower' | 'all') => {
     const rows = rowsFor(dentition);
     const half = rows.length / 2;

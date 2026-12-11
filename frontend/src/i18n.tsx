@@ -235,6 +235,43 @@ const text = {
   retrySave: ['إعادة المحاولة', 'Try again'],
   updateReady: ['نسخة أحدث من النظام جاهزة.', 'A newer version of the system is ready.'],
   updateNow: ['تحديث الآن', 'Update now'],
+  noPrice: ['غير مسعّر', 'No price'],
+  tabPlans: ['خطط العلاج', 'Treatment plans'],
+  newPlan: ['خطة جديدة', 'New plan'], newPlanTitle: ['عنوان الخطة، مثل: علاج الفك السفلي', 'Plan title, e.g. Lower jaw treatment'],
+  altPlanTitle: ['عنوان الخطة البديلة', 'Alternative plan title'], addAlternative: ['إضافة بديل', 'Add alternative'],
+  noPlans: ['لا توجد خطط علاج لهذا المريض بعد.', 'No treatment plans yet.'],
+  alternativesNote: ['خطط بديلة لنفس الحالة — قبول إحداها يرفض البقية تلقائياً.', 'Alternatives for the same case — accepting one declines the others.'],
+  plan_proposed: ['مقترحة', 'Proposed'], plan_accepted: ['مقبولة', 'Accepted'], plan_declined: ['مرفوضة', 'Declined'],
+  plan_completed: ['مكتملة', 'Completed'], plan_cancelled: ['ملغاة', 'Cancelled'],
+  acceptedOn: ['قُبلت في', 'accepted on'], progress: ['نسبة الإنجاز', 'Progress'],
+  progressText: ['أُنجز {done} من {total}', '{done} of {total} done'], remainingMinutes: ['متبقٍ نحو {n} دقيقة', 'about {n} min left'],
+  planTotal: ['الإجمالي', 'Total'], planRemaining: ['المتبقي', 'remaining'],
+  cancelledBecause: ['أُلغي بسبب', 'Cancelled because'],
+  prio_urgent: ['عاجل', 'Urgent'], prio_high: ['مرتفع', 'High'], prio_normal: ['عادي', 'Normal'], prio_low: ['منخفض', 'Low'],
+  priorityLabel: ['الأولوية', 'Priority'],
+  item_planned: ['مخطط', 'Planned'], item_completed: ['منفّذ', 'Done'], item_cancelled: ['ملغى', 'Cancelled'],
+  cancelReason: ['السبب (إلزامي)', 'Reason (required)'], confirm: ['تأكيد', 'Confirm'], cancelItem: ['إلغاء', 'Cancel'],
+  itemCompletedMsg: ['سُجّل التنفيذ: تحدّث مخطط الأسنان وجُهّزت المتابعة والتعليمات.', 'Recorded as done: the chart was updated and follow-up/aftercare prepared.'],
+  planEmpty: ['لا إجراءات بعد. اضغط «إضافة للخطة».', 'No procedures yet. Press "Add to plan".'],
+  addToPlan: ['إضافة للخطة', 'Add to plan'],
+  acceptNote: ['ملاحظة الموافقة (مثلاً: وافق بعد الشرح)', 'Acceptance note (e.g. agreed after explanation)'],
+  acceptPlan: ['تسجيل موافقة المريض', "Record patient's acceptance"],
+  planAcceptedMsg: ['سُجّلت الموافقة: ظهرت الإجراءات على مخطط الأسنان وجُهّزت الموافقات وطلبات المختبر المطلوبة كمهام.', 'Acceptance recorded: procedures now show on the chart; consents and lab work were prepared as tasks.'],
+  declinePlan: ['رفض الخطة', 'Decline plan'], cancelPlan: ['إلغاء الخطة', 'Cancel plan'],
+  pickFirst: ['اختر إجراءً أو قالباً أولاً.', 'Pick a procedure or template first.'],
+  addItemsHelp: ['حدّد الأسنان (والأسطح للحشوات) على المخطط، ثم اختر إجراءً أو قالب علاج. بلا تحديد تُضاف خطوة عامة لا ترتبط بسن.', 'Select teeth (and surfaces for fillings), then pick a procedure or template. With no teeth selected a general step is added.'],
+  planPrintTitle: ['خطة علاج', 'Treatment plan'],
+  planPrintNote: ['الأسعار تقديرية وقد تتغير إذا تغيّرت الحالة أثناء العلاج.', 'Prices are estimates and may change if the condition changes during treatment.'],
+  tasksTitle: ['مهام مجهّزة تلقائياً', 'Prepared tasks'],
+  task_follow_up: ['موعد متابعة', 'Follow-up visit'], task_instruction: ['تعليمات للمريض', 'Aftercare'],
+  task_consent: ['موافقة للتوقيع', 'Consent to sign'], task_lab_order: ['طلب مختبر', 'Lab order'],
+  dueOn: ['في', 'due'], bookFollowUp: ['احجز المتابعة', 'Book follow-up'], taskDone: ['تم', 'Done'], taskDismiss: ['تجاهل', 'Dismiss'],
+  followUpBooked: ['حُجز موعد المتابعة.', 'Follow-up booked.'],
+  instructionMissing: ['لم تعد هذه التعليمات موجودة في المكتبة.', 'These instructions are no longer in the library.'],
+  errPlanClosed: ['هذه الخطة مغلقة ولا يمكن تعديلها.', 'This plan is closed and cannot be changed.'],
+  errPriceLocked: ['لا يمكن تغيير السعر بعد موافقة المريض على الخطة.', 'The price cannot change after the patient accepted the plan.'],
+  errPlanNotAccepted: ['سجّل موافقة المريض على الخطة أولاً.', "Record the patient's acceptance first."],
+  errCannotAccept: ['لا يمكن قبول خطة فارغة أو مغلقة.', 'An empty or closed plan cannot be accepted.'],
   navLibrary: ['المكتبات', 'Libraries'],
   'perm.library.edit': ['إدارة المكتبات (التشخيصات، الإجراءات، الأدوية...)', 'Manage libraries (diagnoses, procedures, medicines...)'],
   lib_diagnosis: ['التشخيصات', 'Diagnoses'], lib_procedure: ['الإجراءات', 'Procedures'], lib_medication: ['الأدوية', 'Medicines'],
@@ -574,6 +611,10 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
       if (code === 'time_taken') return t('errTimeTaken');
       if (code === 'email_taken') return t('errEmailTaken');
       if (code === 'duplicate_name') return t('errDuplicateName');
+      if (code === 'plan_closed') return t('errPlanClosed');
+      if (code === 'price_locked') return t('errPriceLocked');
+      if (code === 'plan_not_accepted') return t('errPlanNotAccepted');
+      if (code === 'cannot_accept') return t('errCannotAccept');
       return t('errConflict');
     }
     case 422: {

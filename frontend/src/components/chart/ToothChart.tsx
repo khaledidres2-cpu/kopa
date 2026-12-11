@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   apexes, CHART_WIDTH, CODES, crownPath, CROWN_H, DIAGRAM, isPrimary, isUpper, kindOf, ROOT_H, rootCount, rootPath,
   rowsFor, SLOT, slotX, STATUS_COLOR, TOOTH_W, zonePolygons, zoneSurface,
@@ -152,4 +152,33 @@ function Tooth({ tooth, y, marks, sel, onTooth, onSurface, label, id }: {
       </g>
     </g>
   );
+}
+
+/** Selecting teeth, surfaces and roots (Ctrl/Shift adds to the selection). Shared by the chart and the plans. */
+export function useToothSelection(onFocus?: (tooth: number) => void) {
+  const [selection, setSelection] = useState<Selection>(new Map());
+  const onTooth = (tooth: number, part: 'tooth' | 'root', e: MouseEvent | KeyboardEvent) => {
+    const multi = e.ctrlKey || e.metaKey || e.shiftKey;
+    setSelection((prev) => {
+      const next = new Map(multi ? prev : []);
+      if (multi && next.has(tooth)) next.delete(tooth);
+      else next.set(tooth, { surfaces: new Set(), root: part === 'root' });
+      return next;
+    });
+    onFocus?.(tooth);
+  };
+  const onSurface = (tooth: number, surface: Surface, e: MouseEvent) => {
+    const multi = e.ctrlKey || e.metaKey || e.shiftKey;
+    setSelection((prev) => {
+      const keep = multi || (prev.size === 1 && prev.has(tooth));
+      const next = new Map(keep ? prev : []);
+      const current = next.get(tooth) ?? { surfaces: new Set<Surface>(), root: false };
+      const surfaces = new Set(current.surfaces);
+      if (surfaces.has(surface)) surfaces.delete(surface); else surfaces.add(surface);
+      next.set(tooth, { ...current, surfaces });
+      return next;
+    });
+    onFocus?.(tooth);
+  };
+  return { selection, setSelection, onTooth, onSurface };
 }

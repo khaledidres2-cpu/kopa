@@ -433,3 +433,35 @@ details.section > *:not(summary) { margin-top: 10px; }
 .save-state.dirty, .save-state.saving { color: #667085; }
 .save-state.error { color: var(--danger); font-weight: 600; }
 .update-banner { display: flex; gap: 12px; align-items: center; justify-content: center; }
+
+/* Treatment plans */
+.plans .plan { display: grid; gap: 8px; }
+.plans .plan h3 { margin: 0 0 4px; }
+.plan-declined, .plan-cancelled { opacity: .6; }
+.alt-group { border-inline-start: 3px solid var(--gold); padding-inline-start: 12px; display: grid; gap: 12px; }
+.plan-status-proposed { background: #e7f0fb; color: #1d4f91; } .plan-status-accepted { background: #e3f3ea; color: var(--green); }
+.plan-status-completed { background: #e3f3ea; color: var(--green); } .plan-status-declined, .plan-status-cancelled { background: #f2f4f7; color: #475467; }
+.progress { height: 8px; background: var(--line, #eaecf0); border-radius: 999px; overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--green); transition: width .3s; }
+.phase-title { margin: 8px 0 4px; font-size: 14px; color: var(--gold); }
+.plan-items td { vertical-align: middle; font-size: 14px; }
+.plan-items .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.plan-items .actions select { padding: 4px 6px; font-size: 13px; }
+.item-cancelled td { text-decoration: line-through; color: #98a2b3; }
+.item-cancelled td .muted { text-decoration: none; }
+.prio { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f2f4f7; white-space: nowrap; }
+.prio-urgent { background: #fde8e6; color: var(--danger); } .prio-high { background: #fff4e5; color: #8a4b00; }
+.add-items { border-top: 1px dashed var(--line, #d0d5dd); padding-top: 12px; }
+.tasks .tag { white-space: nowrap; }
+.picker { position: relative; }
+.picker input { width: 100%; }
+.picker-list { position: absolute; inset-inline: 0; top: 100%; z-index: 30; max-height: 280px; overflow: auto; margin: 4px 0 0; padding: 4px;
+  list-style: none; background: var(--card, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.12); }
+.picker-list button { display: block; width: 100%; text-align: start; border: 0; background: transparent; padding: 8px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }
+.picker-list button:hover { background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.print-only-block { display: none; }
+@media print { .print-only-block { display: block !important; } }
+.plan-items .actions { flex-wrap: nowrap; align-items: center; }
+.plan-items .actions select { width: auto; min-width: 0; }
+.plan-items .actions form input { width: 160px; }
+.plan-items .actions .btn { white-space: nowrap; }

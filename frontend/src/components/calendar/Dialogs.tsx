@@ -255,8 +255,9 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
 }
 
 /** Booking from anywhere (top bar, patient list): loads doctors/assistants and starts at the next quarter hour. */
-export function QuickBooking({ me, rooms, patient, onClose, onBooked }: {
+export function QuickBooking({ me, rooms, patient, onClose, onBooked, date, doctorId }: {
   me: Me; rooms: Room[]; patient?: Patient; onClose: () => void; onBooked: () => void;
+  date?: string; doctorId?: number | null; // e.g. a follow-up visit prepared from a treatment
 }) {
   const [staff, setStaff] = useState<{ doctors: Doctor[]; assistants: Assistant[] } | null>(null);
   useEffect(() => {
@@ -267,7 +268,8 @@ export function QuickBooking({ me, rooms, patient, onClose, onBooked }: {
   if (!staff) return null;
   const now = zoned(new Date(), me.timezone);
   const next = Math.min(23 * 60 + 45, Math.ceil((now.minutes + 1) / 15) * 15);
-  return <BookingDialog me={me} slot={{ start: localValue(now.date, next) }} rooms={rooms} doctors={staff.doctors}
+  const start = date && date > now.date ? localValue(date, 9 * 60) : localValue(now.date, next);
+  return <BookingDialog me={me} slot={{ start, doctor_id: doctorId ?? undefined }} rooms={rooms} doctors={staff.doctors}
     assistants={staff.assistants} initialPatient={patient} onClose={onClose} onBooked={onBooked} />;
 }
 

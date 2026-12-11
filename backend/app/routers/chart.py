@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clinical import complete_item, item_for_finding
 from app.deps import as_utc, audit, current_user, get_db
 from app.dental import ALL_TEETH, CODES, DENTITIONS, RESOLVES, allowed_status, normalize_surfaces
 from app.models import Appointment, Attachment, Tenant, ToothFinding, User
@@ -186,9 +187,14 @@ def save_chart(patient_id: int, data: ChartChanges, user: User = Depends(current
         f = active(r.id)
         f.removed_by, f.removed_at, f.removed_reason = user.id, now, r.reason.strip()
         removed.append(f.id)
+        if item := item_for_finding(db, f):  # the plan item behind this mark is cancelled with the same reason
+            item.status, item.cancel_reason = "cancelled", r.reason.strip()
     for f in added + completed:
         if f.status == "completed":
             resolved += after_completion(db, f, user, now)
+    for f in completed:  # done from the chart: the plan item behind it is done too (and its follow-ups prepared)
+        if item := item_for_finding(db, f):
+            complete_item(db, item, user, now, data.appointment_id)
 
     audit(db, user, "chart.save", p.id, added=[(f.tooth, f.code, f.status, f.surfaces) for f in added],
           completed=[f.id for f in completed], removed=[(r.id, r.reason) for r in data.remove], resolved=resolved,

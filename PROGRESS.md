@@ -8,7 +8,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 |---|------|--------|
 | 1 | Interactive dental chart (FDI, permanent/primary/mixed, surfaces + roots, multi-select, colours/symbols, tooth details + history, X-ray links, before/after by date, undo/redo, draft recovery, approve batch, print) | ✅ 2026-12-11 |
 | 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | ✅ 2026-12-11 |
-| 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | |
+| 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | ✅ 2026-12-11 |
 | 4 | Prescriptions: library, templates, dose/route/duration, allergy alerts, reuse as draft, doctor-only approval, print/PDF | |
 | 5 | Lab board (kanban): links, specs/shade/material, dates, cost, remakes + reasons, delay alerts, attachments, print | |
 | 6 | Perio chart (6 points, bleeding, recession, mobility, comparison graph) + endo record (canals, lengths, sessions) | |
@@ -37,3 +37,11 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Added: update notice on every open screen when a new version is published (checks on return to the window + every 15 min; auto-reload on the sign-in screen).
 - Medical history now saves itself (ticks at once, typing after a pause) with a visible status; shows who updated it last.
 - Patient file and dental chart reload when you come back to the window or switch tabs, so each account sees the others' work.
+
+## Unit 3 notes
+- Tables treatment_plans / treatment_items / care_tasks (migration 0013, isolation policies). Shared logic in app/clinical.py.
+- Alternatives share alt_group; accepting one declines the rest. Proposals never touch the chart; acceptance puts planned marks on it (re-using a matching mark the doctor already drew) and prepares tasks: consent to sign, lab order (procedure.needs_lab).
+- Item price/currency snapshotted from the price list; editable only while proposed (409 price_locked after acceptance).
+- Completion (plan screen OR chart) keeps both in sync, resolves chart problems, and prepares aftercare-print + follow-up-booking tasks (due = today + follow_up_days, booking window opens on that date). Cancel/close needs a reason and removes the linked marks.
+- `GET /patients/{id}/billable` = completed, unbilled items for the finance phase (nothing billed now).
+- Tests: tests/test_plans.py (3) on SQLite + PostgreSQL; browser-checked (template on tooth 36, surfaces, alternatives, acceptance, completion, follow-up booking, chart sync, print).

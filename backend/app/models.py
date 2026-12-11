@@ -369,3 +369,70 @@ class LibraryFavorite(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     item_id: Mapped[int] = mapped_column(ForeignKey("library_items.id"))
+
+
+class TreatmentPlan(Base):
+    """A proposed course of treatment. Plans with the same alt_group are alternatives for the same case:
+    accepting one declines the others. A plan touches the dental chart only once it is accepted."""
+    __tablename__ = "treatment_plans"
+    __table_args__ = (Index("ix_treatment_plans_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    title: Mapped[str] = mapped_column(String(200))
+    alt_group: Mapped[int | None] = mapped_column(Integer, nullable=True)   # id of the first plan of the case
+    status: Mapped[str] = mapped_column(String(12), default="proposed")      # proposed | accepted | declined | completed | cancelled
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accepted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # staff who recorded it
+    acceptance_note: Mapped[str] = mapped_column(String(300), default="")
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TreatmentItem(Base):
+    """One procedure (on one tooth, or none) inside a plan. Price is a snapshot taken from the price list
+    when planned, so later price changes do not alter a plan the patient already saw."""
+    __tablename__ = "treatment_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("treatment_plans.id"), index=True)
+    procedure_id: Mapped[int | None] = mapped_column(ForeignKey("library_items.id"), nullable=True)
+    name: Mapped[str] = mapped_column(String(200))
+    chart_code: Mapped[str] = mapped_column(String(30), default="")
+    tooth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    surfaces: Mapped[str] = mapped_column(String(5), default="")
+    phase: Mapped[int] = mapped_column(Integer, default=1)
+    priority: Mapped[str] = mapped_column(String(10), default="normal")    # urgent | high | normal | low
+    est_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    currency: Mapped[str] = mapped_column(String(3), default="SDG")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(12), default="planned")     # planned | completed | cancelled
+    finding_id: Mapped[int | None] = mapped_column(ForeignKey("tooth_findings.id"), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
+    cancel_reason: Mapped[str] = mapped_column(String(300), default="")
+    billed: Mapped[bool] = mapped_column(Boolean, default=False)            # for the finance phase
+
+
+class CareTask(Base):
+    """Follow-up work prepared automatically from approved clinical actions (follow-up visit, aftercare
+    instructions, consent to sign, lab order to send). Drafts only: a person always confirms."""
+    __tablename__ = "care_tasks"
+    __table_args__ = (Index("ix_care_tasks_open", "tenant_id", "status"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_items.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20))      # follow_up | instruction | consent | lab_order
+    ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # library item (instruction/consent) when relevant
+    title: Mapped[str] = mapped_column(String(250))
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")    # open | done | dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

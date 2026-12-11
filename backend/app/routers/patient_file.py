@@ -15,15 +15,12 @@ from sqlalchemy.orm import Session
 from app.deps import as_utc, audit, current_user, get_db, require_role
 from app.models import (ASSISTANT, DOCTOR, OWNER, Allergy, Appointment, Attachment, AttachmentBlob, Patient,
                         User)
+from app.medical import CONDITIONS, SEVERITIES
 from app.permissions import require_permission, user_permissions
 from app.routers.patients import clean_name, name_key, phone_digits, visible_patients
 
 router = APIRouter(prefix="/api")
 
-CONDITIONS = ("diabetes", "hypertension", "heart_disease", "bleeding_disorder", "anticoagulants", "asthma",
-              "epilepsy", "hepatitis", "kidney_disease", "liver_disease", "thyroid", "pregnancy",
-              "breastfeeding", "smoker", "radiotherapy", "bisphosphonates")
-SEVERITIES = ("mild", "moderate", "severe")
 CATEGORIES = ("xray", "photo", "report", "other")
 MAX_FILE_BYTES = 8 * 1024 * 1024
 CLINIC_QUOTA_BYTES = int(os.environ.get("KOPA_ATTACHMENT_QUOTA_MB", "300")) * 1024 * 1024

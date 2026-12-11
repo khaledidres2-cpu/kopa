@@ -3,9 +3,7 @@ import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
 import type { Allergy, Appointment, Attachment, Doctor, Me, PatientFile, Room, Severity } from '../../types';
 
-const CONDITIONS = ['diabetes', 'hypertension', 'heart_disease', 'bleeding_disorder', 'anticoagulants', 'asthma',
-  'epilepsy', 'hepatitis', 'kidney_disease', 'liver_disease', 'thyroid', 'pregnancy', 'breastfeeding', 'smoker',
-  'radiotherapy', 'bisphosphonates'];
+import { CONDITIONS } from '../../lib/medical';
 type Tab = 'details' | 'medical' | 'allergies' | 'attachments' | 'visits';
 
 type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void };

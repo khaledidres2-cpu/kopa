@@ -154,7 +154,7 @@ label.btn.primary { color: #fff; }
 .allergy-banner { background: #fde8e6; color: #8a1c12; border: 1px solid #f1b4ad; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
 .dark .allergy-banner { background: #4a1d19; color: #ffd2cc; border-color: #7a2e27; }
 .badge.danger { background: #fbe2df; color: #8a1c12; }
-.tabs .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: #b42318; color: #fff; font-size: 12px; margin-inline-start: 6px; }
+.count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: #b42318; color: #fff; font-size: 12px; margin-inline-start: 6px; }
 .tile.clickable { text-align: start; font: inherit; color: inherit; background: transparent; cursor: pointer; }
 .tile.clickable:hover { border-color: var(--green); }
 button.link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: start; text-decoration: underline; text-decoration-color: var(--border); }
@@ -235,3 +235,34 @@ textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); bor
 .pick-list button { width: 100%; text-align: start; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
   border-radius: 8px; padding: 8px 10px; cursor: pointer; }
 .pick-list button:hover { border-color: var(--green); }
+
+/* Home (today) */
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.stat { display: grid; gap: 4px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.stat strong { font-size: 28px; color: var(--green); }
+.dark .stat strong { color: #7fd1ae; }
+.room-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.room-day { display: grid; gap: 10px; padding: 16px; }
+.room-day h2 { margin: 0; }
+.visit { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-inline-start: 4px solid var(--border); border-radius: 10px; }
+.visit.status-waiting, .visit.status-reception { border-inline-start-color: var(--gold); }
+.visit.status-called, .visit.status-with_doctor { border-inline-start-color: var(--green); }
+.visit.status-completed, .visit.status-no_show { opacity: .55; }
+.visit-time { font-weight: 700; font-size: 17px; }
+
+/* Top bar quick actions */
+.quick-actions { flex-wrap: nowrap; }
+.btn.light-solid { background: #fff; color: var(--green); border-color: #fff; white-space: nowrap; }
+.dark .btn.light-solid { background: #fff; color: var(--green); }
+
+/* Collapsible sections in the new-patient window */
+details.section { border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; }
+details.section[open] { padding-bottom: 14px; }
+details.section > summary { cursor: pointer; padding: 12px 0; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+details.section > summary::marker { color: var(--gold); }
+details.section > *:not(summary) { margin-top: 10px; }
+.count.neutral { background: var(--gold); }
+.modal { width: min(860px, 100%); }
+.clickable-rows tbody tr { cursor: pointer; }
+.clickable-rows tbody tr:hover { background: var(--bg); }
+@media (max-width: 760px) { .quick-actions { order: 4; width: 100%; } .quick-actions .btn { flex: 1; } }

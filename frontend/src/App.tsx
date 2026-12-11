@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { LangContext, makeTranslate, roleLabel, type Lang, type TextKey } from './i18n';
-import type { Me, Room } from './types';
+import type { Me, Patient, Room } from './types';
 import LoginForm from './components/LoginForm';
-import RoomsPanel from './components/RoomsPanel';
-import PatientsPanel from './components/PatientsPanel';
-import AppointmentsPanel from './components/AppointmentsPanel';
+import TodayPage from './components/TodayPage';
 import UsersPage from './components/UsersPage';
 import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
@@ -13,8 +11,11 @@ import SetupPage from './components/setup/SetupPage';
 import PatientFilePage from './components/patient/PatientFilePage';
 import QuickSearch from './components/patient/QuickSearch';
 import CalendarPage from './components/calendar/CalendarPage';
+import { QuickBooking } from './components/calendar/Dialogs';
+import PatientsPage from './components/patient/PatientsPage';
+import NewPatientDialog from './components/patient/NewPatientDialog';
 
-type Page = 'home' | 'calendar' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -33,6 +34,8 @@ export default function App() {
   const [patientId, setPatientId] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [newPatientOpen, setNewPatientOpen] = useState(false);
+  const [booking, setBooking] = useState<{ patient?: Patient } | null>(null);
   const t = useMemo(() => makeTranslate(lang), [lang]);
 
   async function loadSession() {
@@ -71,6 +74,7 @@ export default function App() {
   const menu: { page: Page; label: TextKey; show: boolean }[] = [
     { page: 'home', label: 'navHome', show: true },
     { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
+    { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
     { page: 'settings', label: 'navSettings', show: isOwner },
@@ -82,6 +86,12 @@ export default function App() {
       <header className="topbar">
         <strong className="brand">{t('appName')}</strong>
         {me && can('patients.view') && !inWizard && <QuickSearch onOpen={openPatient} />}
+        {me && !inWizard && (
+          <div className="row quick-actions">
+            {can('patients.create') && <button className="btn light-solid" onClick={() => setNewPatientOpen(true)}>+ {t('newPatient')}</button>}
+            {can('appointments.book') && <button className="btn light-solid" onClick={() => setBooking({})}>+ {t('newAppointment')}</button>}
+          </div>
+        )}
         <div className="row">
           <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
           <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
@@ -118,14 +128,10 @@ export default function App() {
               <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
                 onFinished={async () => { await loadSession(); setPage('home'); }} />
             ) : <>
-            {page === 'home' && (
-              <>
-                <RoomsPanel rooms={rooms} canAdd={isOwner} onChanged={async () => { await loadSession(); }} />
-                {can('patients.view') && (
-                  <PatientsPanel canAdd={can('patients.create')} onChanged={() => setReloadKey((k) => k + 1)} onOpen={openPatient} />
-                )}
-                {can('appointments.view') && <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
-              </>
+            {page === 'home' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
+            {page === 'patients' && can('patients.view') && (
+              <PatientsPage me={me} reloadKey={reloadKey} onOpen={openPatient} onNew={() => setNewPatientOpen(true)}
+                onBook={(patient) => setBooking({ patient })} />
             )}
             {page === 'calendar' && can('appointments.view') && <CalendarPage me={me} rooms={rooms} onOpenPatient={openPatient} />}
             {page === 'patient' && patientId !== null && (
@@ -141,6 +147,19 @@ export default function App() {
             </>}
           </main>
         </div>
+      )}
+
+      {me && newPatientOpen && (
+        <NewPatientDialog me={me} onClose={() => setNewPatientOpen(false)} onCreated={(patient, action) => {
+          setNewPatientOpen(false);
+          setReloadKey((k) => k + 1);
+          if (action === 'open') openPatient(patient.id);
+          if (action === 'book') setBooking({ patient });
+        }} />
+      )}
+      {me && booking && (
+        <QuickBooking me={me} rooms={rooms} patient={booking.patient} onClose={() => setBooking(null)}
+          onBooked={() => { setBooking(null); setReloadKey((k) => k + 1); }} />
       )}
     </LangContext.Provider>
   );

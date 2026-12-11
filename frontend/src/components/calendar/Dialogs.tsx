@@ -32,11 +32,12 @@ function plusMinutes(value: string, minutes: number) {
 
 type Slot = { start: string; room_id?: number; doctor_id?: number };
 
-export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBooked }: {
+export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBooked, initialPatient }: {
   slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: () => void;
+  initialPatient?: Patient;
 }) {
   const { t } = useLang();
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<Patient | null>(initialPatient ?? null);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<Patient[]>([]);
   const [newPhone, setNewPhone] = useState('');
@@ -181,6 +182,22 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
       )}
     </Modal>
   );
+}
+
+/** Booking from anywhere (top bar, patient list): loads doctors/assistants and starts at the next quarter hour. */
+export function QuickBooking({ me, rooms, patient, onClose, onBooked }: {
+  me: Me; rooms: Room[]; patient?: Patient; onClose: () => void; onBooked: () => void;
+}) {
+  const [staff, setStaff] = useState<{ doctors: Doctor[]; assistants: Assistant[] } | null>(null);
+  useEffect(() => {
+    Promise.all([api<Doctor[]>('doctors'), api<Assistant[]>('assistants')])
+      .then(([doctors, assistants]) => setStaff({ doctors, assistants })).catch(onClose);
+  }, []);
+  if (!staff) return null;
+  const now = zoned(new Date(), me.timezone);
+  const next = Math.min(23 * 60 + 45, Math.ceil((now.minutes + 1) / 15) * 15);
+  return <BookingDialog slot={{ start: localValue(now.date, next) }} rooms={rooms} doctors={staff.doctors}
+    assistants={staff.assistants} initialPatient={patient} onClose={onClose} onBooked={onBooked} />;
 }
 
 /** Day-of-week index and minute helpers re-exported for the grid. */

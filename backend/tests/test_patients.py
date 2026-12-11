@@ -35,3 +35,34 @@ def test_doctor_sees_only_own_patients(client):
     assert client.post("/api/patients", json={"name": "x"}).status_code == 403
     client.login_as("doctor-b")
     assert client.get("/api/patients").json() == []
+
+
+def test_register_everything_in_one_go(client):
+    client.login_as("reception")
+    r = client.post("/api/patients", json={
+        "name": "منى  الطيب", "phone": "0912333444", "gender": "female", "birth_date": "1988-02-03",
+        "address": "بحري", "emergency_name": "زوجها", "emergency_phone": "0912000000", "referral_source": "إنستغرام",
+        "medical": {"conditions": ["pregnancy", "asthma"], "medications": "بخاخ", "notes": ""},
+        "allergies": [{"allergen": "البنسلين", "reaction": "طفح", "severity": "severe"},
+                      {"allergen": "اللاتكس", "severity": "mild"}]})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    file = client.get(f"/api/patients/{pid}").json()
+    assert file["name"] == "منى الطيب" and file["birth_date"] == "1988-02-03" and file["referral_source"] == "إنستغرام"
+    assert file["medical"]["conditions"] == ["asthma", "pregnancy"] and file["medical"]["updated_at"]
+    assert [a["allergen"] for a in file["allergies"]] == ["البنسلين", "اللاتكس"]
+    assert pid in client.get("/api/patients/allergy-flags").json()
+
+
+def test_register_checks_medical_permission_and_values(client):
+    client.login_as("reception")
+    assert client.post("/api/patients", json={"name": "x", "gender": "other"}).status_code == 422
+    assert client.post("/api/patients", json={"name": "x", "medical": {"conditions": ["made_up"]}}).status_code == 422
+    assert client.post("/api/patients", json={"name": "x", "allergies": [{"allergen": "y", "severity": "deadly"}]}).status_code == 422
+    client.login_as("owner")
+    roles = client.get("/api/permissions").json()["roles"]
+    roles["reception"] = [p for p in roles["reception"] if p != "patients.medical.edit"]
+    client.post("/api/permissions", json={"roles": roles})
+    client.login_as("reception")
+    assert client.post("/api/patients", json={"name": "y", "allergies": [{"allergen": "z"}]}).status_code == 403
+    assert client.post("/api/patients", json={"name": "y", "medical": {"conditions": []}}).status_code == 201   # empty medical is fine

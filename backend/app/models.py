@@ -1,9 +1,9 @@
 """Database tables. Every clinic-owned table carries tenant_id (multi-tenant isolation)."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from decimal import Decimal
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text,
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -102,6 +102,19 @@ class Patient(Base):
     name_key: Mapped[str] = mapped_column(String(180), default="")
     phone_digits: Mapped[str] = mapped_column(String(40), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # --- Personal details
+    gender: Mapped[str] = mapped_column(String(10), default="")  # "" | male | female
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    address: Mapped[str] = mapped_column(String(300), default="")
+    email: Mapped[str] = mapped_column(String(254), default="")
+    emergency_name: Mapped[str] = mapped_column(String(150), default="")
+    emergency_phone: Mapped[str] = mapped_column(String(40), default="")
+    referral_source: Mapped[str] = mapped_column(String(80), default="")  # how they heard of the clinic
+    notes: Mapped[str] = mapped_column(Text, default="")
+    # --- Medical history: JSON {"conditions": [...], "medications": "", "notes": ""}
+    medical_history: Mapped[str] = mapped_column(Text, default="")
+    medical_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    medical_updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 # Visit journey states (see CLAUDE.md for who may move between them).
@@ -175,3 +188,42 @@ class PaymentMethod(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Allergy(Base):
+    """Shown as a red warning wherever the patient appears. Never hard-deleted."""
+    __tablename__ = "allergies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    allergen: Mapped[str] = mapped_column(String(120))
+    reaction: Mapped[str] = mapped_column(String(200), default="")
+    severity: Mapped[str] = mapped_column(String(10), default="moderate")  # mild | moderate | severe
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Attachment(Base):
+    """X-rays, photos, reports. File bytes live in AttachmentBlob so lists stay light.
+    Never served by a public link: every download goes through a signed-in, permission-checked request."""
+    __tablename__ = "attachments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int] = mapped_column(Integer)
+    category: Mapped[str] = mapped_column(String(20), default="other")  # xray | photo | report | other
+    note: Mapped[str] = mapped_column(String(300), default="")
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AttachmentBlob(Base):
+    __tablename__ = "attachment_blobs"
+    attachment_id: Mapped[int] = mapped_column(ForeignKey("attachments.id"), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)

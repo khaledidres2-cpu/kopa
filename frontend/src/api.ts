@@ -48,3 +48,16 @@ export function readFileAsDataUrl(file: File): Promise<string> {
 export function formatMoney(value: string | number): string {
   return new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value));
 }
+
+/** Upload a file with extra form fields (multipart). */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch('/api/' + path, { method: 'POST', body: form });
+  } catch {
+    throw new ApiError(0, 'offline');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, data?.detail ?? null);
+  return data as T;
+}

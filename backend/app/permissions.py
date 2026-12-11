@@ -15,6 +15,10 @@ from app.models import ACCOUNTANT, ASSISTANT, DOCTOR, OWNER, RECEPTION, Tenant, 
 CATALOG = (
     "patients.view",       # see the patient list and search
     "patients.create",     # register new patients
+    "patients.edit",       # edit personal details
+    "patients.medical",    # see medical history, allergies and attachments
+    "patients.medical.edit",  # edit medical history and allergies
+    "attachments.upload",  # upload X-rays, photos and reports
     "appointments.view",   # see the schedule
     "appointments.book",   # book appointments
     "appointments.flow",   # check-in, call, cancel, no-show, complete (reception journey)
@@ -23,9 +27,12 @@ CATALOG = (
 CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
 
 DEFAULTS: dict[str, set[str]] = {
-    DOCTOR: {"patients.view", "appointments.view"},
-    RECEPTION: {"patients.view", "patients.create", "appointments.view", "appointments.book", "appointments.flow"},
-    ASSISTANT: {"patients.view", "appointments.view"},
+    DOCTOR: {"patients.view", "patients.edit", "patients.medical", "patients.medical.edit", "attachments.upload",
+             "appointments.view"},
+    # Reception usually fills the intake form, so it may record medical history by default.
+    RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
+                "attachments.upload", "appointments.view", "appointments.book", "appointments.flow"},
+    ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view"},
     ACCOUNTANT: {"patients.view"},
 }
 
@@ -34,8 +41,18 @@ SCOPED_TO_OWN = {DOCTOR, ASSISTANT}
 
 
 def clinic_permissions(tenant: Tenant) -> dict[str, set[str]]:
+    """The owner's saved choices, plus defaults for permissions added to Kopa after they saved
+    (so a new feature does not silently disappear for, e.g., doctors)."""
     stored = json.loads(tenant.role_permissions) if tenant.role_permissions else {}
-    return {role: set(stored.get(role, DEFAULTS[role])) for role in CONFIGURABLE_ROLES}
+    known = set(stored.get("_known", ("patients.view", "patients.create", "appointments.view",
+                                       "appointments.book", "appointments.flow", "audit.view")))
+    result = {}
+    for role in CONFIGURABLE_ROLES:
+        if role not in stored:
+            result[role] = set(DEFAULTS[role])
+        else:
+            result[role] = set(stored[role]) | (DEFAULTS[role] - known)
+    return result
 
 
 def user_permissions(db: Session, user: User) -> set[str]:
@@ -58,5 +75,5 @@ def save_clinic_permissions(tenant: Tenant, roles: dict[str, list[str]]) -> dict
         if unknown:
             raise HTTPException(422, f"Unknown permissions: {sorted(unknown)}")
         cleaned[role] = sorted(set(granted))
-    tenant.role_permissions = json.dumps(cleaned)
+    tenant.role_permissions = json.dumps({**cleaned, "_known": list(CATALOG)})
     return {role: set(perms) for role, perms in cleaned.items()}

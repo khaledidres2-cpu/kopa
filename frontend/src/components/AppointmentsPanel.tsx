@@ -15,9 +15,9 @@ const DOCTOR_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
   with_doctor: ['reception'],
 };
 
-type Props = { me: Me; rooms: Room[]; reloadKey: number };
+type Props = { me: Me; rooms: Room[]; reloadKey: number; onOpenPatient: (id: number) => void };
 
-export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
+export default function AppointmentsPanel({ me, rooms, reloadKey, onOpenPatient }: Props) {
   const { lang, t } = useLang();
   const canBook = me.permissions.includes('appointments.book');
   const canFlow = me.permissions.includes('appointments.flow');
@@ -25,6 +25,7 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [flags, setFlags] = useState<number[]>([]);
   // assistant: '' = automatic (doctor's default), '0' = none, otherwise an assistant id
   const [form, setForm] = useState({ patient: '', room: '', doctor: '', assistant: '', start: '', end: '' });
   const [error, setError] = useState('');
@@ -47,6 +48,7 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
       setPatients(p);
       setDoctors(d);
       setAssistants(s);
+      setFlags(await api<number[]>('patients/allergy-flags'));
     } catch (e) {
       setError(errorMessage(t, e));
     }
@@ -151,7 +153,10 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
         <div className="grid">
           {appointments.map((a) => (
             <article key={a.id} className="tile">
-              <strong>{patients.find((p) => p.id === a.patient_id)?.name ?? `#${a.patient_id}`}</strong>
+              <button className="link" onClick={() => onOpenPatient(a.patient_id)}>
+                <strong>{patients.find((p) => p.id === a.patient_id)?.name ?? `#${a.patient_id}`}</strong>
+              </button>
+              {flags.includes(a.patient_id) && <span className="badge danger">⚠ {t('allergyWarning')}</span>}
               <span className="muted">
                 {rooms.find((r) => r.id === a.room_id)?.name} · {nameOf(doctors, a.doctor_id)}
                 {a.assistant_id && <> · {nameOf(assistants, a.assistant_id)}</>}

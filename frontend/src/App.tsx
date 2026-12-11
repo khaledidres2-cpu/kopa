@@ -10,8 +10,10 @@ import UsersPage from './components/UsersPage';
 import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
 import SetupPage from './components/setup/SetupPage';
+import PatientFilePage from './components/patient/PatientFilePage';
+import QuickSearch from './components/patient/QuickSearch';
 
-type Page = 'home' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -27,6 +29,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [page, setPage] = useState<Page>('home');
+  const [patientId, setPatientId] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const t = useMemo(() => makeTranslate(lang), [lang]);
@@ -55,6 +58,11 @@ export default function App() {
     setPage('home');
   }
 
+  function openPatient(id: number) {
+    setPatientId(id);
+    setPage('patient');
+  }
+
   const can = (permission: string) => me?.permissions.includes(permission as never) ?? false;
   const isOwner = me?.role === 'owner';
   const inWizard = isOwner && !me?.setup_completed;
@@ -71,6 +79,7 @@ export default function App() {
     <LangContext.Provider value={{ lang, t }}>
       <header className="topbar">
         <strong className="brand">{t('appName')}</strong>
+        {me && can('patients.view') && !inWizard && <QuickSearch onOpen={openPatient} />}
         <div className="row">
           <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
           <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
@@ -111,10 +120,13 @@ export default function App() {
               <>
                 <RoomsPanel rooms={rooms} canAdd={isOwner} onChanged={async () => { await loadSession(); }} />
                 {can('patients.view') && (
-                  <PatientsPanel canAdd={can('patients.create')} onChanged={() => setReloadKey((k) => k + 1)} />
+                  <PatientsPanel canAdd={can('patients.create')} onChanged={() => setReloadKey((k) => k + 1)} onOpen={openPatient} />
                 )}
-                {can('appointments.view') && <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} />}
+                {can('appointments.view') && <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
               </>
+            )}
+            {page === 'patient' && patientId !== null && (
+              <PatientFilePage me={me} patientId={patientId} rooms={rooms} onBack={() => setPage('home')} />
             )}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}

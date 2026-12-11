@@ -1,7 +1,8 @@
 export type Role = 'owner' | 'doctor' | 'reception' | 'assistant' | 'accountant';
 
 export type Permission =
-  | 'patients.view' | 'patients.create' | 'appointments.view' | 'appointments.book' | 'appointments.flow' | 'audit.view';
+  | 'patients.view' | 'patients.create' | 'patients.edit' | 'patients.medical' | 'patients.medical.edit'
+  | 'attachments.upload' | 'appointments.view' | 'appointments.book' | 'appointments.flow' | 'audit.view';
 
 export type Me = {
   email: string; full_name: string; role: Role; clinic: string; timezone: string; permissions: Permission[];
@@ -41,4 +42,17 @@ export type PaymentMethod = { id: number; name: string; active: boolean };
 export type CommissionRule = {
   id: number; doctor_id: number; service_id: number | null; kind: 'percent' | 'fixed'; value: string;
   currency: Currency; removed: boolean; effective_from: string; created_by: number;
+};
+
+export type Severity = 'mild' | 'moderate' | 'severe';
+export type Allergy = { id: number; allergen: string; reaction: string; severity: Severity; created_at: string };
+export type Medical = { conditions: string[]; medications: string; notes: string; updated_at: string | null; updated_by: number | null };
+export type PatientFile = {
+  id: number; name: string; phone: string; gender: '' | 'male' | 'female'; birth_date: string | null; address: string;
+  email: string; emergency_name: string; emergency_phone: string; referral_source: string; notes: string;
+  created_at: string; can_see_medical: boolean; medical?: Medical; allergies?: Allergy[];
+};
+export type Attachment = {
+  id: number; filename: string; content_type: string; size: number; category: 'xray' | 'photo' | 'report' | 'other';
+  note: string; uploaded_by: number; uploaded_at: string;
 };

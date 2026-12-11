@@ -3,12 +3,13 @@ import { api, ApiError } from '../api';
 import { errorMessage, useLang } from '../i18n';
 import type { Patient } from '../types';
 
-type Props = { canAdd: boolean; onChanged: () => void };
+type Props = { canAdd: boolean; onChanged: () => void; onOpen: (id: number) => void };
 type DuplicateWarning = { matches: Patient[] };
 
-export default function PatientsPanel({ canAdd, onChanged }: Props) {
+export default function PatientsPanel({ canAdd, onChanged, onOpen }: Props) {
   const { t } = useLang();
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [flags, setFlags] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -19,6 +20,7 @@ export default function PatientsPanel({ canAdd, onChanged }: Props) {
   async function load(query = search) {
     try {
       setPatients(await api<Patient[]>('patients?q=' + encodeURIComponent(query)));
+      setFlags(await api<number[]>('patients/allergy-flags'));
     } catch (e) {
       setError(errorMessage(t, e));
     }
@@ -81,10 +83,11 @@ export default function PatientsPanel({ canAdd, onChanged }: Props) {
       {patients.length === 0 ? <p className="muted">{t('noPatients')}</p> : (
         <div className="grid">
           {patients.map((p) => (
-            <article key={p.id} className="tile">
+            <button key={p.id} className="tile clickable" onClick={() => onOpen(p.id)}>
               <strong>{p.name}</strong>
               <span className="num muted">{p.phone}</span>
-            </article>
+              {flags.includes(p.id) && <span className="badge danger">⚠ {t('allergyWarning')}</span>}
+            </button>
           ))}
         </div>
       )}

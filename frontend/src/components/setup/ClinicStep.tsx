@@ -88,7 +88,7 @@ export default function ClinicStep({ saveLabel, onSaved }: Props) {
                 <strong>{t(`day_${day}` as TextKey)}</strong>
                 <label className="check">
                   <input type="checkbox" checked={!!span} onChange={(e) => setHours(day, e.target.checked ? ['09:00', '17:00'] : null)} />
-                  {span ? t('open') : t('closed')}
+                  {span ? t('isOpen') : t('closed')}
                 </label>
                 {span && (
                   <>

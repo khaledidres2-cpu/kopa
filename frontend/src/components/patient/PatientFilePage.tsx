@@ -6,7 +6,8 @@ import type { Allergy, Appointment, Attachment, Doctor, Me, PatientFile, Room, S
 import { CONDITIONS } from '../../lib/medical';
 import DentalChart from '../chart/DentalChart';
 import PlansTab from '../plans/PlansTab';
-type Tab = 'details' | 'chart' | 'plans' | 'medical' | 'allergies' | 'attachments' | 'visits';
+import PrescriptionsTab from './PrescriptionsTab';
+type Tab = 'details' | 'chart' | 'plans' | 'rx' | 'medical' | 'allergies' | 'attachments' | 'visits';
 
 type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void };
 
@@ -69,6 +70,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
     { key: 'details', label: 'tabDetails', show: true },
     { key: 'chart', label: 'tabChart', show: file.can_see_medical },
     { key: 'plans', label: 'tabPlans', show: file.can_see_medical },
+    { key: 'rx', label: 'tabRx', show: file.can_see_medical },
     { key: 'medical', label: 'tabMedical', show: file.can_see_medical },
     { key: 'allergies', label: 'tabAllergies', show: file.can_see_medical },
     { key: 'attachments', label: 'tabAttachments', show: file.can_see_medical },
@@ -103,6 +105,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
         onSave={(body) => save(`patients/${file.id}`, body)} />}
       {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
       {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
+      {tab === 'rx' && <PrescriptionsTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')}
         updated={file.medical.updated_at ? `${dateTimeFmt.format(new Date(file.medical.updated_at))}${file.medical.updated_by_name ? ` — ${file.medical.updated_by_name}` : ''}` : null}
         onSave={(body) => saveQuiet(`patients/${file.id}/medical`, body)} />}

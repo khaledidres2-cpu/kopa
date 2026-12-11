@@ -438,3 +438,21 @@ class CareTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class Prescription(Base):
+    """Written entirely by the doctor (the system never suggests a medicine). Never edited or deleted:
+    a mistake is voided with a reason and a new prescription is written."""
+    __tablename__ = "prescriptions"
+    __table_args__ = (Index("ix_prescriptions_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    items: Mapped[str] = mapped_column(Text, default="[]")   # JSON [{drug, dose}]
+    notes: Mapped[str] = mapped_column(Text, default="")
+    allergy_override: Mapped[str] = mapped_column(Text, default="")  # warnings the doctor saw and accepted
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")

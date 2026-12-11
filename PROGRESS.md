@@ -9,7 +9,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | 1 | Interactive dental chart (FDI, permanent/primary/mixed, surfaces + roots, multi-select, colours/symbols, tooth details + history, X-ray links, before/after by date, undo/redo, draft recovery, approve batch, print) | ✅ 2026-12-11 |
 | 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | ✅ 2026-12-11 |
 | 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | ✅ 2026-12-11 |
-| 4 | Prescriptions: library, templates, dose/route/duration, allergy alerts, reuse as draft, doctor-only approval, print/PDF | |
+| 4 | Prescriptions (simple, Khaled's choice): doctor writes medicine + dose freely, allergy warning, void with reason, print | done |
 | 5 | Lab board (kanban): links, specs/shade/material, dates, cost, remakes + reasons, delay alerts, attachments, print | |
 | 6 | Perio chart (6 points, bleeding, recession, mobility, comparison graph) + endo record (canals, lengths, sessions) | |
 | 7 | Timeline + filters, documented corrections (no silent edits), images side by side | |
@@ -61,3 +61,11 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - A procedure picked from the library can be sent straight to an open treatment plan or a new one from the chart.
 - Comparison: changed teeth framed on both charts + list of changes since the date (recorded/done/treated/removed, who, when); prints with the comparison.
 - Kept: approve, undo/redo, draft recovery, history, permissions, smart links, sync. Browser-checked (chart, palette, add-to-plan, layers, jaw, zoom, isolate, compare, plans screen).
+
+
+## Unit 4 — Prescriptions (simple) — done 2026-12-11
+- Khaled chose the simple form: the doctor writes each medicine and its dose/route/duration as free text; the system suggests nothing, no templates.
+- Only a user with role doctor + clinical.edit writes; reception/owner view and print; only the writer voids (reason required, kept). No edits.
+- Allergy warning (409 allergy_warning, 'save anyway' recorded on the prescription + audit): word match ignoring the Arabic article, plus library medicines recognised by their name/generic word (amoxicillin → penicillin).
+- Print from the browser (clinic logo, patient, ℞, doctor, signature line); every print audited. Unfinished prescription kept as a device draft.
+- Migration 0015 (prescriptions + isolation policy). Tests: test_prescriptions + affected (34 passed on SQLite + PostgreSQL). Browser-checked (doctor, warning, draft, print, void, reception view).

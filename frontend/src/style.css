@@ -623,3 +623,17 @@ button.result:hover, button.result:focus-visible { background: color-mix(in srgb
 /* the chart gets the whole page width (it is the central workspace) */
 .shell .page:has(.chart-workspace) { max-width: none; }
 .ws-grid { grid-template-columns: minmax(0, 1fr) 330px; }
+
+/* prescriptions */
+.rx-form { display: grid; gap: .5rem; }
+.rx-line { display: grid; grid-template-columns: 1.5rem 1fr 1.4fr auto; gap: .5rem; align-items: center; }
+.rx-n { color: var(--muted, #667085); text-align: center; }
+.rx-warning ul { margin: .4rem 0; padding-inline-start: 1.2rem; }
+.rx-card ol { margin: .4rem 0; padding-inline-start: 1.4rem; }
+.rx-card.voided { opacity: .65; }
+.rx-card.voided ol { text-decoration: line-through; }
+.rx-override { color: #b42318; }
+.rx-print .rx-symbol { font-size: 2rem; margin: .5rem 0 0; }
+.rx-print ol li { margin-bottom: .6rem; }
+.rx-sign { display: flex; justify-content: space-between; margin-top: 3rem; }
+@media (max-width: 640px) { .rx-line { grid-template-columns: 1.5rem 1fr auto; } .rx-line input:nth-of-type(2) { grid-column: 2 / 3; } }

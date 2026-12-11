@@ -9,8 +9,9 @@ import AppointmentsPanel from './components/AppointmentsPanel';
 import UsersPage from './components/UsersPage';
 import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
+import SetupPage from './components/setup/SetupPage';
 
-type Page = 'home' | 'users' | 'permissions' | 'account';
+type Page = 'home' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -31,8 +32,10 @@ export default function App() {
   const t = useMemo(() => makeTranslate(lang), [lang]);
 
   async function loadSession() {
-    setMe(await api<Me>('me'));
+    const current = await api<Me>('me');
+    setMe(current);
     setRooms(await api<Room[]>('rooms'));
+    return current;
   }
 
   useEffect(() => { loadSession().catch(() => setMe(null)).finally(() => setChecked(true)); }, []);
@@ -54,11 +57,13 @@ export default function App() {
 
   const can = (permission: string) => me?.permissions.includes(permission as never) ?? false;
   const isOwner = me?.role === 'owner';
+  const inWizard = isOwner && !me?.setup_completed;
   // Menu items appear only for what this person may use (the API enforces the same rules).
   const menu: { page: Page; label: TextKey; show: boolean }[] = [
     { page: 'home', label: 'navHome', show: true },
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
+    { page: 'settings', label: 'navSettings', show: isOwner },
     { page: 'account', label: 'navAccount', show: true },
   ];
 
@@ -75,27 +80,36 @@ export default function App() {
       <p className="banner">{t('previewBanner')}</p>
 
       {!checked ? null : !me ? (
-        <main className="page"><LoginForm onSignedIn={loadSession} /></main>
+        <main className="page"><LoginForm onSignedIn={async () => { await loadSession(); }} /></main>
       ) : (
         <div className="shell">
           <nav className="sidebar" aria-label={t('appName')}>
             <div className="who">
+              {me.has_logo && <img className="sidebar-logo" src="/api/clinic/logo" alt="" />}
               <strong>{me.clinic}</strong>
               <span className="muted">{me.full_name || me.email}</span>
               <span className="muted">{roleLabel(t, me.role)}</span>
             </div>
-            {menu.filter((m) => m.show).map((m) => (
-              <button key={m.page} className={`nav-item ${page === m.page ? 'current' : ''}`}
-                aria-current={page === m.page ? 'page' : undefined} onClick={() => setPage(m.page)}>
+            {menu.filter((m) => m.show).map((m) => {
+              const current = page === m.page && !inWizard;
+              return (
+              <button key={m.page} className={`nav-item ${current ? 'current' : ''}`}
+                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => setPage(m.page)}>
                 {t(m.label)}
               </button>
-            ))}
+              );
+            })}
           </nav>
 
           <main className="page">
+            {/* A clinic that has not finished setup opens the wizard for its owner. */}
+            {inWizard ? (
+              <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
+                onFinished={async () => { await loadSession(); setPage('home'); }} />
+            ) : <>
             {page === 'home' && (
               <>
-                <RoomsPanel rooms={rooms} canAdd={isOwner} onChanged={loadSession} />
+                <RoomsPanel rooms={rooms} canAdd={isOwner} onChanged={async () => { await loadSession(); }} />
                 {can('patients.view') && (
                   <PatientsPanel canAdd={can('patients.create')} onChanged={() => setReloadKey((k) => k + 1)} />
                 )}
@@ -104,7 +118,12 @@ export default function App() {
             )}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}
+            {page === 'settings' && isOwner && (
+              <SetupPage me={me} rooms={rooms} mode="settings" onRoomsChanged={async () => { await loadSession(); }}
+                onFinished={async () => { await loadSession(); }} />
+            )}
             {page === 'account' && <AccountPage me={me} />}
+            </>}
           </main>
         </div>
       )}

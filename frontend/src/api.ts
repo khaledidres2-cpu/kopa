@@ -21,3 +21,30 @@ export async function api<T>(path: string, body?: object): Promise<T> {
   if (!response.ok) throw new ApiError(response.status, data?.detail ?? null);
   return data as T;
 }
+
+/** Download a file from the API (e.g. the Excel template) and save it in the browser. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const response = await fetch('/api/' + path).catch(() => { throw new ApiError(0, 'offline'); });
+  if (!response.ok) throw new ApiError(response.status, null);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Read a chosen file as a base64 data URL (for logo and Excel uploads). */
+export function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Money with Western digits and grouping, e.g. 15,000.00 */
+export function formatMoney(value: string | number): string {
+  return new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value));
+}

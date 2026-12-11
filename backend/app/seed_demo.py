@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ACCOUNTANT, ASSISTANT, DOCTOR, OWNER, RECEPTION, Room, Tenant, User
 from app.routers.auth import password_hasher
+from app.routers.clinic import create_default_payment_methods
 
 DEMO_PASSWORD = "DemoOnly123!"  # local default; online, set KOPA_DEMO_PASSWORD
 
@@ -23,6 +24,7 @@ def seed_demo(engine) -> None:
             db.flush()
             db.add(User(tenant_id=tenant.id, email=f"owner@{domain}", full_name="المالك (تجريبي)", password_hash=pw, role=OWNER))
             db.add(User(tenant_id=tenant.id, email=f"reception@{domain}", full_name="الاستقبال (تجريبي)", password_hash=pw, role=RECEPTION))
+            create_default_payment_methods(db, tenant.id)
             assistant = User(tenant_id=tenant.id, email=f"assistant@{domain}", full_name="المساعد (تجريبي)", password_hash=pw, role=ASSISTANT)
             db.add(assistant)
             db.add(User(tenant_id=tenant.id, email=f"accountant@{domain}", full_name="المحاسب (تجريبي)", password_hash=pw, role=ACCOUNTANT))

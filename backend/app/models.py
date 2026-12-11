@@ -1,7 +1,9 @@
 """Database tables. Every clinic-owned table carries tenant_id (multi-tenant isolation)."""
 from datetime import datetime, timezone
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, String, Text,
+from decimal import Decimal
+
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -29,6 +31,21 @@ class Tenant(Base):
     # JSON {role: [permission, ...]} chosen by the owner; empty means defaults (see permissions.py).
     role_permissions: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # --- Clinic profile (setup wizard step 1; editable later in Settings)
+    address: Mapped[str] = mapped_column(String(300), default="")
+    phone: Mapped[str] = mapped_column(String(60), default="")
+    # JSON {"sat": ["09:00", "17:00"] or null (closed), ...}
+    working_hours: Mapped[str] = mapped_column(Text, default="")
+    base_currency: Mapped[str] = mapped_column(String(3), default="SDG")
+    usd_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # SDG per 1 USD. Each invoice will store the rate it used, so old invoices never change.
+    usd_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    logo_type: Mapped[str] = mapped_column(String(30), default="")
+    # Doctor share options (calculated in Phase 3)
+    commission_basis: Mapped[str] = mapped_column(String(20), default="collected")  # collected | invoiced
+    commission_deduct_costs: Mapped[bool] = mapped_column(Boolean, default=False)
+    setup_completed: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class User(Base):
@@ -117,3 +134,44 @@ class AuditLog(Base):
     record_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     details: Mapped[str] = mapped_column(Text, default="")  # JSON text, e.g. {"from": "waiting", "to": "called"}
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Service(Base):
+    """A treatment/service on the clinic price list."""
+    __tablename__ = "services"
+    __table_args__ = (UniqueConstraint("tenant_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    category: Mapped[str] = mapped_column(String(80), default="")
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="SDG")  # SDG | USD
+    # Estimated lab + materials cost, optionally deducted before the doctor's share.
+    cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class CommissionRule(Base):
+    """Doctor share. Append-only: a change adds a new row, so past work keeps the rule
+    that was valid at the time (the newest row per doctor/service applies from its date)."""
+    __tablename__ = "commission_rules"
+    __table_args__ = (Index("ix_commission_rules_lookup", "tenant_id", "doctor_id", "service_id", "effective_from"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    service_id: Mapped[int | None] = mapped_column(ForeignKey("services.id"), nullable=True)  # None = general rule
+    kind: Mapped[str] = mapped_column(String(10))  # percent | fixed
+    value: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="SDG")  # for fixed amounts
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)  # a service override was removed
+    effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+
+class PaymentMethod(Base):
+    __tablename__ = "payment_methods"
+    __table_args__ = (UniqueConstraint("tenant_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)

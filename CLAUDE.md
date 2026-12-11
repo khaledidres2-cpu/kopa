@@ -44,7 +44,8 @@ Done 2026-12-11: platform admin panel + subscriptions, row-level security, daily
 Phase 1 ACCEPTED by Khaled 2026-12-11 (restore point: commit 3c17f1c). Phase 2 in progress — see PROGRESS.md (units, status, notes). Khaled's Phase 2 rules: small units, test only new/affected parts, short PROGRESS.md notes, no paid services, keep Render/Neon/GitHub usage low, no Phase 3 without approval.
 
 ## Hosting (approved by Khaled 2026-12-11, $0 trial)
-- Interface: Netlify (`netlify.toml`, base `frontend`). Env var `API_URL` = Render address. `scripts/write-redirects.mjs` proxies `/api/*` to Render so cookies stay same-site.
+- 2026-12-11: Netlify's free credits ran out (production deploys paused; old version stays live). Khaled chose to move the interface to Render: the same free service builds it (`backend/build.sh`: pip + `npm ci` + `npm run build`; Render build command must be `sh build.sh`) and serves it (`app/static_site.py`, used by `app.main:app` and preview; `/api/*` never falls back to the page; sw.js/index.html no-cache). Render's own address (RENDER_EXTERNAL_URL) is always an allowed origin; APP_ORIGIN stays as an extra allowed one. Avoid many small pushes: each push = one Render build.
+- Interface (old): Netlify (`netlify.toml`, base `frontend`). Env var `API_URL` = Render address. `scripts/write-redirects.mjs` proxies `/api/*` to Render so cookies stay same-site.
 - API: Render free web service, Frankfurt (`render.yaml`, `backend/start.sh`: alembic upgrade → demo seed if KOPA_DEMO=1 → uvicorn). Sleeps after 15 min idle (~1 min wake).
 - Database: Neon free PostgreSQL (choose AWS Frankfurt region).
 - Render env: DATABASE_URL (Neon), APP_ORIGIN (exact Netlify https address, no trailing slash), KOPA_DEMO_PASSWORD (Khaled's own; public default DemoOnly123! must not be used online).

@@ -69,3 +69,6 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Allergy warning (409 allergy_warning, 'save anyway' recorded on the prescription + audit): word match ignoring the Arabic article, plus library medicines recognised by their name/generic word (amoxicillin → penicillin).
 - Print from the browser (clinic logo, patient, ℞, doctor, signature line); every print audited. Unfinished prescription kept as a device draft.
 - Migration 0015 (prescriptions + isolation policy). Tests: test_prescriptions + affected (34 passed on SQLite + PostgreSQL). Browser-checked (doctor, warning, draft, print, void, reception view).
+
+## Hosting change — 2026-12-11
+- Netlify free credits exhausted → deploys paused. Interface now built and served by the Render service itself ($0). Verified locally on PostgreSQL with start.sh: pages, /display links, assets, sw.js no-cache, unknown /api → 404 JSON, foreign origin refused, login + prescriptions flow.

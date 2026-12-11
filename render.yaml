@@ -1,4 +1,4 @@
-# Render blueprint: the API (free plan, Frankfurt — closest Render region to Sudan).
+# Render blueprint: the API and the interface in one free service (Frankfurt — closest Render region to Sudan).
 # Secrets (DATABASE_URL, APP_ORIGIN, KOPA_DEMO_PASSWORD) are typed in Render's dashboard, never stored here.
 services:
   - type: web
@@ -7,7 +7,7 @@ services:
     plan: free
     region: frankfurt
     rootDir: backend
-    buildCommand: pip install -r requirements.txt
+    buildCommand: sh build.sh
     startCommand: sh start.sh
     healthCheckPath: /api/health
     autoDeploy: true
@@ -20,7 +20,7 @@ services:
         value: "1"
       - key: DATABASE_URL       # from Neon
         sync: false
-      - key: APP_ORIGIN         # the Netlify address, e.g. https://kopa-clinic.netlify.app
+      - key: APP_ORIGIN         # extra allowed address (old Netlify one); the service's own address is always allowed
         sync: false
       - key: KOPA_DEMO_PASSWORD # your own password for the demo accounts
         sync: false

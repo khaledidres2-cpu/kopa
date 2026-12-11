@@ -1,4 +1,14 @@
-import React,{useState,useEffect} from 'react';import{createRoot}from'react-dom/client';import './style.css';import Operations from './Operations';
-type Me={email:string;role:string;clinic:string};type Room={id:number;name:string};
-async function api<T>(path:string,body?:object):Promise<T>{const r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(String(r.status));return r.json()}
-function App(){const[ar,L]=useState(true),[dark,D]=useState(false),[me,M]=useState<Me|null>(null),[rooms,R]=useState<Room[]>([]),[email,E]=useState(''),[password,P]=useState(''),[name,N]=useState(''),[error,X]=useState(''),[busy,B]=useState(false);const t=(a:string,b:string)=>ar?a:b;async function refresh(){M(await api<Me>('me'));R(await api<Room[]>('rooms'))}useEffect(()=>{refresh().catch(()=>{})},[]);useEffect(()=>{document.documentElement.dir=ar?'rtl':'ltr';document.documentElement.lang=ar?'ar':'en';document.documentElement.classList.toggle('dark',dark)},[ar,dark]);async function run(fn:()=>Promise<void>){B(true);X('');try{await fn()}catch(e){X(t('تعذر إتمام العملية. تحقق من الاتصال أو البيانات أو الصلاحيات.','Operation failed. Check connection, input or permissions.'))}finally{B(false)}}return <main><header><strong>Kopa</strong><div><button onClick={()=>L(!ar)}>{ar?'English':'العربية'}</button><button onClick={()=>D(!dark)}>{t('المظهر','Theme')}</button></div></header><aside>{t('نسخة تأسيس تجريبية — ليست للاستخدام الطبي الفعلي','Foundation preview — not for clinical use')}</aside>{error&&<p role="alert">{error}</p>}{!me?<section className="login"><img src="/logo.jpeg" alt="Kopa"/><h1>{t('تسجيل الدخول','Sign in')}</h1><form onSubmit={e=>{e.preventDefault();run(async()=>{await api('login',{email,password});P('');await refresh()})}}><label>{t('البريد الإلكتروني','Email')}<input type="email" required value={email} onChange={e=>E(e.target.value)}/></label><label>{t('كلمة المرور','Password')}<input type="password" required value={password} onChange={e=>P(e.target.value)}/></label><button disabled={busy}>{t('دخول','Sign in')}</button></form></section>:<section><div className="heading"><h1>{me.clinic}</h1><button disabled={busy} onClick={()=>run(async()=>{await api('logout',{});M(null);R([])})}>{t('خروج','Sign out')}</button></div><p>{me.email} · {me.role}</p><h2>{t('الغرف والكراسي','Rooms and chairs')}</h2><div className="rooms">{rooms.map(r=><article key={r.id}>{r.name}</article>)}</div>{me.role==='owner'&&<form onSubmit={e=>{e.preventDefault();run(async()=>{await api('rooms',{name});N('');R(await api<Room[]>('rooms'))})}}><label>{t('اسم الغرفة الجديدة','New room name')}<input required maxLength={100} value={name} onChange={e=>N(e.target.value)}/></label><button disabled={busy}>{t('إضافة غرفة','Add room')}</button></form>}<Operations ar={ar} role={me.role} rooms={rooms} api={api}/></section>}</main>};createRoot(document.getElementById('root')!).render(<App/>);
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+// IBM Plex Sans Arabic is bundled with the app (no download from the internet at runtime).
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
+import './style.css';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

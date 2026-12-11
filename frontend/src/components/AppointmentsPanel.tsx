@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { errorMessage, useLang } from '../i18n';
+import type { Appointment, AppointmentStatus, Doctor, Me, Patient, Room } from '../types';
+
+// Mirrors the rules enforced by the API (backend/app/routers/appointments.py).
+const STAFF_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
+  booked: ['waiting', 'cancelled', 'no_show'],
+  waiting: ['called', 'cancelled', 'no_show'],
+  called: ['with_doctor', 'waiting'],
+  reception: ['completed'],
+};
+const DOCTOR_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
+  called: ['with_doctor'],
+  with_doctor: ['reception'],
+};
+
+type Props = { me: Me; rooms: Room[]; reloadKey: number };
+
+export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
+  const { lang, t } = useLang();
+  const canBook = me.role === 'owner' || me.role === 'reception';
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [form, setForm] = useState({ patient: '', room: '', doctor: '', start: '', end: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // All times are shown in the clinic's timezone, whatever the device is set to.
+  const timeFormat = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', {
+    timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short',
+  });
+
+  async function load() {
+    try {
+      const [a, p, d] = await Promise.all([
+        api<Appointment[]>('appointments'),
+        api<Patient[]>('patients?limit=200'),
+        api<Doctor[]>('doctors'),
+      ]);
+      setAppointments(a);
+      setPatients(p);
+      setDoctors(d);
+    } catch (e) {
+      setError(errorMessage(t, e));
+    }
+  }
+  useEffect(() => { load(); }, [reloadKey]);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      await load();
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function book(event: React.FormEvent) {
+    event.preventDefault();
+    // datetime-local gives "2027-01-01T09:00" with no zone; the API reads it as clinic time.
+    run(() => api('appointments', {
+      patient_id: Number(form.patient), room_id: Number(form.room), doctor_id: Number(form.doctor),
+      start: form.start, end: form.end,
+    }));
+  }
+
+  const nextSteps = (a: Appointment) => (me.role === 'doctor' ? DOCTOR_NEXT : STAFF_NEXT)[a.status] ?? [];
+  const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm({ ...form, [field]: e.target.value });
+
+  return (
+    <section className="card">
+      <div className="row">
+        <h2>{t('appointments')}</h2>
+        <button className="btn ghost" disabled={busy} onClick={() => run(load)}>{t('refresh')}</button>
+      </div>
+      {error && <p role="alert" className="alert">{error}</p>}
+
+      {canBook && (
+        <form onSubmit={book} className="form inline">
+          <label>{t('patient')}
+            <select required value={form.patient} onChange={set('patient')}>
+              <option value="">—</option>
+              {patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <label>{t('room')}
+            <select required value={form.room} onChange={set('room')}>
+              <option value="">—</option>
+              {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </label>
+          <label>{t('doctor')}
+            <select required value={form.doctor} onChange={set('doctor')}>
+              <option value="">—</option>
+              {doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
+            </select>
+          </label>
+          <label>{t('start')} ({t('clinicTime')})
+            <input required type="datetime-local" value={form.start} onChange={set('start')} />
+          </label>
+          <label>{t('end')}
+            <input required type="datetime-local" value={form.end} onChange={set('end')} />
+          </label>
+          <button className="btn primary" disabled={busy}>{t('book')}</button>
+        </form>
+      )}
+
+      {appointments.length === 0 ? <p className="muted">{t('noAppointments')}</p> : (
+        <div className="grid">
+          {appointments.map((a) => (
+            <article key={a.id} className="tile">
+              <strong>{patients.find((p) => p.id === a.patient_id)?.name ?? `#${a.patient_id}`}</strong>
+              <span className="muted">
+                {rooms.find((r) => r.id === a.room_id)?.name} · {doctors.find((d) => d.id === a.doctor_id)?.full_name}
+              </span>
+              <span className="num">{timeFormat.format(new Date(a.start))}</span>
+              <span className={`badge status-${a.status}`}>{t(a.status)}</span>
+              <div className="actions">
+                {nextSteps(a).map((s) => (
+                  <button key={s} className="btn small" disabled={busy}
+                    onClick={() => run(() => api(`appointments/${a.id}/status`, { status: s }))}>
+                    {t(s)}
+                  </button>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,7 +1,35 @@
-# Kopa — project record
-Approved: five-phase dental SaaS plan, original supplied Kopa logo, green/gold palette, Sudan, SDG/USD, three initial rooms/doctors, Arabic/English. PDental is a functional reference only; no copied UI. No paid services or patient data without approval.
-## Status
-Phase 1, initial foundation slice only. Implemented SQLAlchemy tenant/user/session/room models, Argon2id password verification, hashed session tokens, basic origin check, tenant-filtered room read and owner-only room creation, demo seed, React/Vite/Tailwind source. SQLite integration test passed; PostgreSQL/RLS, Alembic migrations, rate limiting, complete role matrix, super admin, patient records, scheduling, queue, PWA, backups, IBM Plex font, frontend build and deployment are NOT complete. Do not deploy or use real data. Demo passwords are intentionally public and demo mode is restricted to SQLite. No integration is active. Next: PostgreSQL migrations and RLS, authentication hardening, frontend verification, then remaining Phase 1. Hosting availability in Sudan and legal data residency remain unverified. No phase acceptance yet.
+# Kopa — project record (read this first)
 
-## v0.2 — Phase 1 partial continuation
-Added tenant-filtered basic patient registration and exact duplicate detection, doctor-scoped appointment views, booking with room/doctor/patient overlap checks, serialized clinic scheduling writes, role-restricted visit status transitions and owner audit list for these operations. Added React forms and lists, Dockerfile and Railway configuration for an explicitly synthetic SQLite preview, and GitHub Actions checks. Local SQLite tests: 2 passed. Frontend build blocked by missing npm dependencies in offline cache; container and Railway not tested. No remote push. No phase acceptance. Remaining: PostgreSQL/Alembic/RLS, authentication hardening, admin/subscriptions, complete permissions, setup wizard, full medical records and attachments, calendar and queue display/live events, PWA, fonts, backups, and all later phases. Public deployment is not authorized; preview credentials are public and storage is ephemeral. Do not use real data.
+Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. Owner: Khaled (not a developer — explain in simple Arabic, run commands yourself, list manual steps exactly).
+
+## Approved decisions
+- Five-phase plan from the original brief. One phase at a time; tests + how-to-try + owner approval after each; git commit after each successful step.
+- Stack: FastAPI + PostgreSQL + SQLAlchemy + Alembic; React + TypeScript + Vite + Tailwind.
+- Original Kopa logo, green `#05533d` / gold `#b28b3c`. Arabic (RTL) + English. IBM Plex Sans Arabic bundled locally (@fontsource), no runtime font download.
+- Currency SDG with optional USD and editable exchange rate saved per invoice (Phase 3).
+- Clinic timezone stored per clinic (default `Africa/Khartoum`). Times sent without a zone are read as clinic time; the API always returns UTC; the UI displays in clinic time.
+- Duplicate patients: API returns 409 `possible_duplicate` with matches (Arabic spelling variants, phone formats incl. +249 / Arabic digits); reception may confirm with `confirm_not_duplicate`.
+- **Trial period must cost $0** (Khaled, 2026-12-11). Hosting choice pending his confirmation — see "Hosting" below.
+- No paid services, no real patient data, no integration shown as working unless it is.
+
+## Code layout
+- `backend/app/config.py` settings from env · `models.py` tables · `deps.py` auth/role/tenant/audit helpers
+- `backend/app/routers/` one file per area: auth, rooms, patients, appointments, audit_log
+- `backend/migrations/` Alembic (0001 initial schema). `seed_demo.py` fake data (KOPA_DEMO=1 only). `demo.py`/`preview.py` local SQLite preview.
+- `frontend/src/` `api.ts`, `i18n.tsx` (all text, AR/EN), `types.ts`, `App.tsx`, `components/*Panel.tsx`
+- Visit state rules live in `routers/appointments.py` (TRANSITIONS) and are mirrored in `AppointmentsPanel.tsx`.
+
+## Tests
+`cd backend && python -m pytest -q` (SQLite). Set `KOPA_TEST_PG_URL=postgresql+psycopg://...` to also run every test on PostgreSQL plus the migration check.
+Last run 2026-12-11: 33 passed on SQLite + PostgreSQL 16. Frontend `npm run build` passes. Browser check done (login, duplicate warning, booking in clinic time from a Dubai-timezone browser, status change, EN/dark, mobile login).
+
+## Status
+Phase 1 in progress (not accepted). Done: login with rate limiting, sessions, tenant isolation (tested), rooms (owner adds), patients (search, duplicate warning), booking with overlap prevention, visit statuses with role rules, audit log with details, PostgreSQL + Alembic.
+Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user management screen, assistant/accountant permissions, full patient file (history, allergies, attachments), calendar day/week/month, waiting-room TV screen + queue numbers + live updates, PWA/offline, sidebar dashboard, backups + tested restore, PostgreSQL row-level security (isolation is currently enforced in queries and tested).
+
+## Hosting (pending Khaled's choice)
+Railway has no permanent free tier suitable for always-on; trial is limited. Proposed $0 trial: Netlify (interface) + Render free web service (API, sleeps after 15 min idle, ~1 min wake) + Neon free PostgreSQL (1 GB). Netlify must proxy `/api/*` to the API so cookies stay same-site. Sudan reachability of all three still unverified — must be tested from Sudan before use.
+
+## Next
+1. Khaled confirms hosting → deploy trial with fake data only.
+2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.

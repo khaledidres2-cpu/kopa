@@ -1,29 +1,54 @@
-# Kopa — Foundation preview
-هذه نسخة تطوير جزئية وليست للاستخدام الطبي أو الإنتاج. لا تدخل بيانات حقيقية.
+# Kopa — نظام إدارة عيادة الأسنان (نسخة تطوير)
 
-## التشغيل المحلي (نافذتان Terminal)
-Python 3.12+ and Node 22 recommended.
+هذه نسخة تطوير وليست للاستخدام الطبي أو الإنتاج. لا تُدخل بيانات مرضى حقيقية.
 
+## التجربة على جهازك (نافذتان Terminal)
+تحتاج Python 3.12 أو أحدث، وNode 22.
+
+**النافذة الأولى — الخادم:**
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # في Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-export KOPA_DEMO=1 DATABASE_URL=sqlite:///./demo.db
+export KOPA_DEMO=1 KOPA_SECURE_COOKIE=0 DATABASE_URL=sqlite:///./demo.db
+# في Windows PowerShell:  $env:KOPA_DEMO='1'; $env:KOPA_SECURE_COOKIE='0'; $env:DATABASE_URL='sqlite:///./demo.db'
 python -m uvicorn app.demo:app --port 8000
 ```
 
+**النافذة الثانية — الواجهة:**
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:5173. Demo: owner@kopa.test / DemoOnly123!; second clinic owner@other.test / same password. Add room 4 and verify it is not shown for the second clinic. API docs: http://127.0.0.1:8000/docs.
+افتح http://localhost:5173
 
-Tests: from backend run `python -m pytest -q`. Frontend build: `npm run build` (not yet verified in delivery environment). See CLAUDE.md for blockers. On Windows use PowerShell activation and `$env:KOPA_DEMO='1'`, `$env:DATABASE_URL='sqlite:///./demo.db'`.
+## حسابات التجربة (كلمة المرور لكل الحسابات: `DemoOnly123!`)
+| الدور | Kopa | العيادة التجريبية الثانية |
+|---|---|---|
+| المالك | owner@kopa.test | owner@other.test |
+| الاستقبال | reception@kopa.test | reception@other.test |
+| الأطباء | doctor1@kopa.test … doctor3@kopa.test | doctor1@other.test … |
 
-## تحديث v0.2 — معاينة إضافية للمرحلة الأولى
-توجد الآن صفحات أولية للمرضى والمواعيد وحالات الزيارة، مع حسابات أطباء تجريبية doctor1@kopa.test إلى doctor3@kopa.test (نفس كلمة مرور المعاينة). اختبر الحجز ثم تسجيل الوصول والنداء والدخول، وسجل الدخول كطبيب الموعد لإنهاء الجلسة ثم كمالك لإكمال الزيارة. المواعيد تستخدم توقيت الجهاز عند الإدخال. استخدم قاعدة SQLite جديدة إذا كنت تريد حسابات الأطباء التجريبية.
+## ماذا تجرّب
+1. ادخل كاستقبال، وأضف مريضاً، ثم أضف نفس الاسم بكتابة مختلفة (مثلاً "احمد" بدل "أحمد"). سيظهر تحذير، ويمكنك الحفظ إن كان شخصاً مختلفاً.
+2. احجز موعداً، ثم حاول حجز نفس الغرفة في نفس الوقت. سيرفض النظام الحجز.
+3. غيّر حالة الموعد: في الانتظار ← تم النداء ← مع الطبيب.
+4. ادخل كطبيب الموعد (doctor1) واضغط "في الاستقبال"، ثم ارجع كاستقبال واضغط "مكتمل".
+5. ادخل كمالك العيادة الثانية (owner@other.test) وتأكد أنك لا ترى أي شيء من Kopa.
+6. اكتب كلمة مرور خاطئة 5 مرات. سيوقف النظام المحاولات 15 دقيقة.
 
-## Railway (معاينة فقط، لا بيانات حقيقية)
-يتضمن المشروع Dockerfile وrailway.toml لتجميع الواجهة والخادم ضمن خدمة واحدة. لم يُختبر بناء الحاوية بعد. لا تنشر هذه النسخة للعموم: حسابات المعاينة معلومة وSQLite مؤقتة. لا تبدأ اشتراكاً قبل الموافقة. عند اعتماد معاينة خاصة، اضبط APP_ORIGIN إلى عنوان HTTPS الكامل للخدمة دون شرطة نهائية، وKOPA_SECURE_COOKIE=1. لا تستبدل SQLite بPostgreSQL في وضع المعاينة؛ الانتقال يحتاج migrations واختبارات RLS. راجع GitHub Actions للتحقق من نجاح البناء أولاً.
+## الاختبارات
+```bash
+cd backend && python -m pytest -q
+```
+
+## قاعدة PostgreSQL (للنشر)
+```bash
+export DATABASE_URL=postgresql://...   # من مزوّد قاعدة البيانات
+alembic upgrade head                    # ينشئ الجداول
+KOPA_DEMO=1 python -m app.seed_demo     # بيانات وهمية فقط
+python -m uvicorn app.main:app
+```
+متغيرات البيئة المطلوبة في الإنتاج: `DATABASE_URL`، و`APP_ORIGIN` (عنوان الواجهة بالكامل بدون شرطة في آخره)، و`KOPA_SECURE_COOKIE=1`.

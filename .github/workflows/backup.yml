@@ -1,16 +1,16 @@
-# Daily encrypted backup of the live database, with a real restore test every time. Free on GitHub.
+# Daily encrypted backup of the live database,
+# with a real restore test every time.
 #
-# Needs two repository secrets (Settings → Secrets and variables → Actions → New repository secret):
-#   BACKUP_DATABASE_URL  the Neon connection string (same one Render uses)
-#   BACKUP_PASSPHRASE    a long secret (16+ characters) kept somewhere safe OUTSIDE GitHub —
-#                        without it the backups cannot be opened, by anyone.
-# GitHub emails the repository owner if a run fails.
+# Required repository secrets:
+# BACKUP_DATABASE_URL
+# BACKUP_PASSPHRASE
+
 name: Daily backup
 
 on:
   schedule:
-    - cron: "17 1 * * *"   # 01:17 UTC = 03:17 Khartoum
-  workflow_dispatch: {}     # "Run workflow" button for a backup on demand
+    - cron: "17 1 * * *"
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -23,14 +23,19 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     services:
-      restore_test:          # throwaway database that proves each backup really restores
-        image: postgres:17
+      restore_test:
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: restore-check-only
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -42,13 +47,19 @@ jobs:
           [ -n "$BACKUP_DATABASE_URL" ] || { echo "::error::Secret BACKUP_DATABASE_URL is missing"; exit 1; }
           [ ${#BACKUP_PASSPHRASE} -ge 16 ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing or shorter than 16 characters"; exit 1; }
 
-      - name: Install PostgreSQL 17 tools
+      - name: Install PostgreSQL 18 tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -qq postgresql-client-17
-          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      - name: Verify PostgreSQL tools
+        run: |
+          pg_dump --version
+          pg_restore --version
+          psql --version
 
       - uses: actions/setup-python@v5
         with:

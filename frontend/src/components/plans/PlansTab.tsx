@@ -4,6 +4,7 @@ import { errorMessage, useLang, type TextKey, pickName } from '../../i18n';
 import { normalizeSurfaces, STATUS_COLOR, type Dentition, type Status } from '../../lib/dental';
 import type { Me, Patient, Room } from '../../types';
 import { QuickBooking } from '../calendar/Dialogs';
+import { SignDialog, type Consent } from '../clinical/ConsentsTab';
 import type { ChartData } from '../chart/DentalChart';
 import ToothChart, { useToothSelection } from '../chart/ToothChart';
 import LibraryPicker from '../library/LibraryPicker';
@@ -37,6 +38,7 @@ export default function PlansTab({ me, patient, rooms }: { me: Me; patient: Pati
   const [adding, setAdding] = useState<number | null>(null);
   const [printing, setPrinting] = useState<Plan | null>(null);
   const [booking, setBooking] = useState<Task | null>(null);
+  const [signing, setSigning] = useState<Consent | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const fmtDate = useMemo(() => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'medium' }), [lang, me.timezone]);
@@ -54,6 +56,12 @@ export default function PlansTab({ me, patient, rooms }: { me: Me; patient: Pati
   async function createPlan() {
     if (!newTitle.trim()) return;
     if (await run(`patients/${patient.id}/plans`, { title: newTitle, alternative_to: altOf })) { setNewTitle(''); setAltOf(null); }
+  }
+
+  /** Consent task from an accepted plan: prepare the clinic's consent text for this procedure, then sign on screen. */
+  async function signTask(task: Task) {
+    try { setSigning(await api<Consent>(`patients/${patient.id}/consents`, { template_id: task.ref_id, care_task_id: task.id })); }
+    catch (e) { setError(errorMessage(t, e)); }
   }
 
   async function printInstruction(task: Task) {
@@ -88,6 +96,7 @@ export default function PlansTab({ me, patient, rooms }: { me: Me; patient: Pati
                 {task.kind === 'follow_up' && me.permissions.includes('appointments.book' as never) &&
                   <button className="btn small primary" onClick={() => setBooking(task)}>{t('bookFollowUp')}</button>}
                 {task.kind === 'instruction' && <button className="btn small" onClick={() => printInstruction(task)}>{t('print')}</button>}
+                {task.kind === 'consent' && task.ref_id && <button className="btn small primary" onClick={() => signTask(task)}>✍ {t('consentSign')}</button>}
                 <button className="btn small" onClick={() => run(`care-tasks/${task.id}`, { status: 'done' })}>{t('taskDone')}</button>
                 <button className="btn small ghost" onClick={() => run(`care-tasks/${task.id}`, { status: 'dismissed' })}>{t('taskDismiss')}</button>
               </li>
@@ -120,6 +129,8 @@ export default function PlansTab({ me, patient, rooms }: { me: Me; patient: Pati
       ))}
 
       {printing && <PlanPrint plan={printing} me={me} patient={patient} fmtDate={fmtDate} />}
+      {signing && <SignDialog me={me} consent={signing} patientName={patient.name} onClose={() => setSigning(null)}
+        onSigned={() => { setSigning(null); load(); }} />}
       {booking && (
         <QuickBooking me={me} rooms={rooms} patient={patient} date={booking.due_date ?? undefined}
           onClose={() => setBooking(null)}

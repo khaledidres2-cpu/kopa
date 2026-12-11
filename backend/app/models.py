@@ -569,3 +569,54 @@ class EndoRecord(Base):
     voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class ClinicalNote(Base):
+    """A free clinical note in the record. Never edited in place: a correction is a new note pointing to the one it
+    corrects (with the reason); the corrected one stays readable, marked as corrected."""
+    __tablename__ = "clinical_notes"
+    __table_args__ = (Index("ix_clinical_notes_patient", "tenant_id", "patient_id"), UniqueConstraint("tenant_id", "client_key"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
+    tooth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="current")   # current | corrected | voided
+    corrects_id: Mapped[int | None] = mapped_column(ForeignKey("clinical_notes.id"), nullable=True)
+    correction_reason: Mapped[str] = mapped_column(String(300), default="")
+    client_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class ConsentForm(Base):
+    """A consent prepared from the clinic's consent library (text frozen when prepared, with its fingerprint) and
+    signed on screen. A drawn signature is a record of agreement; whether it is legally binding depends on local law."""
+    __tablename__ = "consent_forms"
+    __table_args__ = (Index("ix_consent_forms_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    template_id: Mapped[int | None] = mapped_column(ForeignKey("library_items.id"), nullable=True)
+    care_task_id: Mapped[int | None] = mapped_column(ForeignKey("care_tasks.id"), nullable=True)
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    body_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(10), default="pending")   # pending | signed | refused | voided
+    signer_name: Mapped[str] = mapped_column(String(150), default="")
+    signer_role: Mapped[str] = mapped_column(String(10), default="")     # patient | guardian
+    guardian_relation: Mapped[str] = mapped_column(String(60), default="")
+    signature: Mapped[str] = mapped_column(Text, default="")             # PNG drawn on screen (data URL)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    witness_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    refusal_reason: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")

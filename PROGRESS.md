@@ -12,8 +12,8 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | 4 | Prescriptions (simple, Khaled's choice): doctor writes medicine + dose freely, allergy warning, void with reason, print | done |
 | 5 | KOPA Smart Lab Management Center (full, Khaled's spec) | done |
 | 6 | Periodontal chart + root canal records | done |
-| 7 | Timeline + filters, documented corrections (no silent edits), images side by side | |
-| 8 | Consents with on-screen signature (patient/guardian) + printable documents with logo AR/EN | |
+| 7 | Medical timeline + documented corrections | done |
+| 8 | Consents signed on screen + documents | done |
 | 9 | Doctor workspace: one screen, alerts, autosave, shortcuts, session timer, quick access | |
 | 10 | Notification centre, smart alerts/follow-ups, workflow automation, clinical reports dashboard | |
 | 11 | Offline for suitable parts; backup coverage of new tables/attachments | |
@@ -95,3 +95,10 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Endo: one open record per tooth; tests (cold, heat, EPT, percussion, palpation, bite, swelling, sinus tract, mobility, probing, control tooth), AAE pulpal + periapical diagnoses chosen by the doctor, radiograph notes, canals (usual canals suggested per tooth type; WL, reference, master file, taper, obturation, status), visits log, plan, prognosis; drawing of the tooth with each canal on its root (open/filled/calcified). Closing needs both diagnoses; closed = locked; void with reason. Every save audited with what changed. Print.
 - Doctor-only: approve perio, close/void records. clinical.edit to enter. View with patients.medical. Doctors see own patients only.
 - Tests: test_perio_endo (2) + RLS/migrations on SQLite + PostgreSQL; migration on a DB with data. Browser: keyboard charting incl. 12 and −2, autosave, reload, approve/lock, compare, endo full cycle, English, reception read-only.
+
+## Units 7 + 8 — Timeline with documented corrections, consents — done 2026-12-12 (built together at Khaled's request)
+- Migration 0019: clinical_notes + consent_forms (isolation policies).
+- Timeline (patient file tab): visits, chart marks (recorded/done/removed with reason), plans and done procedures, prescriptions, lab orders, approved perio exams, root canal records, files, allergies, medical-history updates, notes, consents — one query per source, newest first, grouped by day, filter by type, print. Every void/removal/correction is shown next to the original (reason, who, when). Viewing is audited.
+- Clinical notes: never edited; a correction is a new note with the reason (author or owner), the original stays struck through and marked corrected; void with reason. Device key: a resend is not a second note.
+- Consents: prepared from the consent library with patient/doctor/procedure/date/clinic filled in, text frozen with a SHA-256 fingerprint; signing checks the fingerprint (text shown = text signed), drawn PNG signature (finger/stylus/mouse, size-checked), patient or guardian (+ relationship, if the form allows), "read and understood" confirmation, witness = the staff member; then locked. Refuse with reason; withdraw (doctor/owner) with reason. Consent tasks from accepted plans have a Sign button and are closed by the signature. Printable with logo, signature, witness, fingerprint and the legal note (validity depends on local law).
+- Tests: test_records (2) + affected (plans, RLS, migrations) on SQLite + PostgreSQL; migration on a DB with data. Browser: note + correction, filters, sign from plan task, print, withdraw → shown in timeline, reception read-only.

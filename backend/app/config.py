@@ -12,6 +12,14 @@ def normalize_database_url(url: str) -> str:
     return url
 
 
+def normalize_origin(origin: str) -> str:
+    """Accept 'kopa.netlify.app', 'https://kopa.netlify.app/' etc. and return 'https://kopa.netlify.app'."""
+    origin = origin.strip().rstrip("/")
+    if "://" not in origin:
+        origin = "https://" + origin
+    return origin
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
@@ -33,6 +41,6 @@ def load_settings(database_url: str | None = None, secure_cookies: bool | None =
         secure_cookies = os.environ.get("KOPA_SECURE_COOKIE", "1") == "1"
     return Settings(
         database_url=normalize_database_url(url),
-        app_origin=app_origin or os.environ.get("APP_ORIGIN", "http://localhost:5173"),
+        app_origin=normalize_origin(app_origin or os.environ.get("APP_ORIGIN", "http://localhost:5173")),
         secure_cookies=secure_cookies,
     )

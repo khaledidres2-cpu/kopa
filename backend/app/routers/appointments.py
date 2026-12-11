@@ -1,8 +1,8 @@
 """Booking (no overlaps) and the visit journey state machine."""
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -51,10 +51,39 @@ def to_utc(value: datetime, clinic_tz: str) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def appointment_view(a: Appointment) -> dict:
-    return {"id": a.id, "patient_id": a.patient_id, "room_id": a.room_id, "doctor_id": a.doctor_id,
+def appointment_view(a: Appointment, patient_name: str | None = None) -> dict:
+    view = {"id": a.id, "patient_id": a.patient_id, "room_id": a.room_id, "doctor_id": a.doctor_id,
             "assistant_id": a.assistant_id, "status": a.status,
             "start": as_utc(a.start).isoformat(), "end": as_utc(a.end).isoformat()}
+    if patient_name is not None:
+        view["patient_name"] = patient_name
+    return view
+
+
+class MoveInput(BaseModel):
+    room_id: int
+    doctor_id: int
+    assistant_id: int | None = None  # None = keep current assistant; 0 = none
+    start: datetime
+    end: datetime
+
+
+# Visits that have not reached the chair yet can still be moved.
+MOVABLE_STATUSES = (BOOKED, WAITING)
+
+
+def find_conflict(db: Session, tenant_id: int, start: datetime, end: datetime, room_id: int, doctor_id: int,
+                  patient_id: int, assistant_id: int | None, ignore_id: int | None = None) -> int | None:
+    """Room, doctor, patient or assistant already busy in [start, end)?"""
+    busy = (Appointment.room_id == room_id) | (Appointment.doctor_id == doctor_id) | (Appointment.patient_id == patient_id)
+    if assistant_id:
+        busy = busy | (Appointment.assistant_id == assistant_id)
+    query = select(Appointment.id).where(
+        Appointment.tenant_id == tenant_id, Appointment.status.not_in(INACTIVE_STATUSES),
+        Appointment.start < end, Appointment.end > start, busy)
+    if ignore_id is not None:
+        query = query.where(Appointment.id != ignore_id)
+    return db.scalar(query.limit(1))
 
 
 def active_staff(db: Session, user: User, role: str):
@@ -76,14 +105,30 @@ def list_assistants(user: User = Depends(current_user), db: Session = Depends(ge
 
 
 @router.get("/appointments")
-def list_appointments(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_appointments(date_from: date | None = Query(default=None), date_to: date | None = Query(default=None),
+                      doctor_id: int | None = None, room_id: int | None = None,
+                      user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """date_from/date_to are clinic-local calendar days (date_to exclusive), e.g. one week of Khartoum time."""
     require_permission(db, user, "appointments.view")
-    query = select(Appointment).where(Appointment.tenant_id == user.tenant_id)
+    query = select(Appointment, Patient.name).join(Patient, Patient.id == Appointment.patient_id) \
+        .where(Appointment.tenant_id == user.tenant_id)
     if user.role == DOCTOR:
         query = query.where(Appointment.doctor_id == user.id)
     elif user.role == ASSISTANT:
         query = query.where(Appointment.assistant_id == user.id)
-    return [appointment_view(a) for a in db.scalars(query.order_by(Appointment.start).limit(500))]
+    if date_from or date_to:
+        if not (date_from and date_to) or date_to <= date_from or (date_to - date_from).days > 62:
+            raise HTTPException(422, "Give date_from and date_to, at most 62 days apart")
+        tz = ZoneInfo(db.get(Tenant, user.tenant_id).timezone)
+        begin = datetime.combine(date_from, time.min, tz).astimezone(timezone.utc)
+        finish = datetime.combine(date_to, time.min, tz).astimezone(timezone.utc)
+        query = query.where(Appointment.start < finish, Appointment.end > begin)
+    if doctor_id:
+        query = query.where(Appointment.doctor_id == doctor_id)
+    if room_id:
+        query = query.where(Appointment.room_id == room_id)
+    rows = db.execute(query.order_by(Appointment.start).limit(1000)).all()
+    return [appointment_view(a, name) for a, name in rows]
 
 
 def pick_assistant(db: Session, user: User, doctor: User, requested: int | None) -> int | None:
@@ -112,15 +157,7 @@ def book(data: AppointmentInput, user: User = Depends(current_user), db: Session
     if doctor.role != DOCTOR or not doctor.active or end <= start:
         raise HTTPException(422, "Invalid appointment")
     assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
-
-    busy = (Appointment.room_id == data.room_id) | (Appointment.doctor_id == data.doctor_id) \
-        | (Appointment.patient_id == data.patient_id)
-    if assistant_id:
-        busy = busy | (Appointment.assistant_id == assistant_id)
-    overlap = db.scalar(select(Appointment.id).where(
-        Appointment.tenant_id == user.tenant_id, Appointment.status.not_in(INACTIVE_STATUSES),
-        Appointment.start < end, Appointment.end > start, busy).limit(1))
-    if overlap:
+    if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, data.patient_id, assistant_id):
         raise HTTPException(409, "Appointment conflict")
 
     appt = Appointment(tenant_id=user.tenant_id, patient_id=data.patient_id, room_id=data.room_id,
@@ -132,7 +169,36 @@ def book(data: AppointmentInput, user: User = Depends(current_user), db: Session
     return appointment_view(appt)
 
 
-@router.post("/appointments/{appointment_id}/status")
+@router.post("/appointments/{appointment_id:int}/move")
+def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Reschedule: new time, room or doctor, with the same conflict rules as booking."""
+    require_permission(db, user, "appointments.book")
+    lock_clinic_schedule(db, user)
+    appt = get_in_tenant(db, Appointment, appointment_id, user)
+    if appt.status not in MOVABLE_STATUSES:
+        raise HTTPException(409, "Only booked or waiting visits can be moved")
+    get_in_tenant(db, Room, data.room_id, user)
+    doctor = get_in_tenant(db, User, data.doctor_id, user)
+    clinic_tz = db.get(Tenant, user.tenant_id).timezone
+    start, end = to_utc(data.start, clinic_tz), to_utc(data.end, clinic_tz)
+    if doctor.role != DOCTOR or not doctor.active or end <= start:
+        raise HTTPException(422, "Invalid appointment")
+    if data.assistant_id is None:
+        assistant_id = appt.assistant_id if data.doctor_id == appt.doctor_id else pick_assistant(db, user, doctor, None)
+    else:
+        assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
+    if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, appt.patient_id, assistant_id,
+                     ignore_id=appt.id):
+        raise HTTPException(409, "Appointment conflict")
+    before = {"start": as_utc(appt.start).isoformat(), "room_id": appt.room_id, "doctor_id": appt.doctor_id}
+    appt.room_id, appt.doctor_id, appt.assistant_id, appt.start, appt.end = data.room_id, data.doctor_id, assistant_id, start, end
+    audit(db, user, "appointment.move", appt.id, before=before,
+          after={"start": start.isoformat(), "room_id": data.room_id, "doctor_id": data.doctor_id})
+    db.commit()
+    return appointment_view(appt)
+
+
+@router.post("/appointments/{appointment_id:int}/status")
 def change_status(appointment_id: int, data: StatusInput, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     lock_clinic_schedule(db, user)

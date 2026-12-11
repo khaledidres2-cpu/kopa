@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '../../api';
+import { errorMessage, useLang } from '../../i18n';
+import { addDays, hhmmToMinutes, isoToLocalValue, localValue, zoned } from '../../lib/clinicTime';
+import { canMove, nextSteps } from '../../lib/visitFlow';
+import type { Appointment, Assistant, Doctor, Me, Patient, Room } from '../../types';
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="row"><h2>{title}</h2><button className="btn ghost small" onClick={onClose} aria-label="×">✕</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** "2027-01-05T09:00" + 30 min, staying in clinic-local terms. */
+function plusMinutes(value: string, minutes: number) {
+  const [d, t] = value.split('T');
+  let total = hhmmToMinutes(t) + minutes;
+  let date = d;
+  while (total >= 1440) { total -= 1440; date = addDays(date, 1); }
+  return localValue(date, total);
+}
+
+type Slot = { start: string; room_id?: number; doctor_id?: number };
+
+export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBooked }: {
+  slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: () => void;
+}) {
+  const { t } = useLang();
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<Patient[]>([]);
+  const [newPhone, setNewPhone] = useState('');
+  const [duplicates, setDuplicates] = useState<Patient[] | null>(null);
+  const [form, setForm] = useState({
+    room: String(slot.room_id ?? rooms[0]?.id ?? ''), doctor: String(slot.doctor_id ?? doctors[0]?.id ?? ''),
+    assistant: '', start: slot.start, end: plusMinutes(slot.start, 30),
+  });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!q.trim() || patient) { setResults([]); return; }
+    const timer = setTimeout(() => api<Patient[]>('patients?limit=6&q=' + encodeURIComponent(q)).then(setResults).catch(() => {}), 200);
+    return () => clearTimeout(timer);
+  }, [q, patient]);
+
+  async function createPatient(confirm: boolean) {
+    setBusy(true); setError('');
+    try {
+      setPatient(await api<Patient>('patients', { name: q, phone: newPhone, confirm_not_duplicate: confirm }));
+      setDuplicates(null);
+    } catch (e) {
+      const d = e instanceof ApiError ? (e.detail as { code?: string; matches?: Patient[] }) : null;
+      if (d?.code === 'possible_duplicate') setDuplicates(d.matches ?? []); else setError(errorMessage(t, e));
+    } finally { setBusy(false); }
+  }
+
+  async function book(event: React.FormEvent) {
+    event.preventDefault();
+    if (!patient) return;
+    if (form.end <= form.start) { setError(t('errEndBeforeStart')); return; }
+    setBusy(true); setError('');
+    try {
+      await api('appointments', { patient_id: patient.id, room_id: Number(form.room), doctor_id: Number(form.doctor),
+        assistant_id: form.assistant === '' ? null : Number(form.assistant), start: form.start, end: form.end });
+      onBooked();
+    } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={t('newAppointment')} onClose={onClose}>
+      <form className="form" onSubmit={book}>
+        {error && <p role="alert" className="alert">{error}</p>}
+        <fieldset>
+          <legend>{t('patient')}</legend>
+          {patient ? (
+            <div className="row start"><strong>{patient.name}</strong><span className="num muted">{patient.phone}</span>
+              <button type="button" className="btn small ghost" onClick={() => { setPatient(null); setQ(''); }}>{t('change')}</button></div>
+          ) : (
+            <>
+              <input autoFocus placeholder={t('searchOrNewPatient')} value={q} onChange={(e) => { setQ(e.target.value); setDuplicates(null); }} />
+              {results.length > 0 && (
+                <ul className="pick-list">
+                  {results.map((p) => <li key={p.id}><button type="button" onClick={() => setPatient(p)}><strong>{p.name}</strong> <span className="num muted">{p.phone}</span></button></li>)}
+                </ul>
+              )}
+              {q.trim().length > 1 && (
+                <div className="row start rule-form">
+                  <input type="tel" placeholder={t('phone')} value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+                  <button type="button" className="btn small" disabled={busy} onClick={() => createPatient(false)}>{t('addAsNewPatient')}</button>
+                </div>
+              )}
+              {duplicates && (
+                <div className="warning">
+                  <p>{t('possibleDuplicate')}</p>
+                  <ul className="pick-list">{duplicates.map((p) => <li key={p.id}><button type="button" onClick={() => { setPatient(p); setDuplicates(null); }}>{p.name} · <span className="num">{p.phone}</span></button></li>)}</ul>
+                  <button type="button" className="btn small" onClick={() => createPatient(true)}>{t('saveAnyway')}</button>
+                </div>
+              )}
+            </>
+          )}
+        </fieldset>
+        <div className="form inline">
+          <label>{t('room')}<select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+          <label>{t('doctor')}<select value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+          <label>{t('assistant')}
+            <select value={form.assistant} onChange={(e) => setForm({ ...form, assistant: e.target.value })}>
+              <option value="">{t('assistantAuto')}</option><option value="0">{t('noAssistant')}</option>
+              {assistants.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}
+            </select>
+          </label>
+          <label>{t('start')}<input type="datetime-local" required value={form.start}
+            onChange={(e) => setForm({ ...form, start: e.target.value, end: form.end <= e.target.value ? plusMinutes(e.target.value, 30) : form.end })} /></label>
+          <label>{t('end')}<input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+        </div>
+        <div className="row start"><button className="btn primary" disabled={busy || !patient}>{t('book')}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClose, onChanged, onOpenPatient }: {
+  me: Me; appt: Appointment; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[];
+  onClose: () => void; onChanged: () => void; onOpenPatient: (id: number) => void;
+}) {
+  const { lang, t } = useLang();
+  const [moving, setMoving] = useState(false);
+  const [form, setForm] = useState({ room: String(appt.room_id), doctor: String(appt.doctor_id),
+    start: isoToLocalValue(appt.start, me.timezone), end: isoToLocalValue(appt.end, me.timezone) });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'full', timeStyle: 'short' });
+  const duration = Math.round((new Date(appt.end).getTime() - new Date(appt.start).getTime()) / 60000);
+  const name = (list: { id: number; full_name: string }[], id: number | null) => list.find((x) => x.id === id)?.full_name ?? '—';
+
+  async function run(path: string, body: object) {
+    setBusy(true); setError('');
+    try { await api(path, body); onChanged(); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={appt.patient_name ?? t('appointment')} onClose={onClose}>
+      {error && <p role="alert" className="alert">{error}</p>}
+      <dl className="facts">
+        <dt>{t('time')}</dt><dd className="num">{fmt.format(new Date(appt.start))} · {duration} {t('minutes')}</dd>
+        <dt>{t('room')}</dt><dd>{rooms.find((r) => r.id === appt.room_id)?.name}</dd>
+        <dt>{t('doctor')}</dt><dd>{name(doctors, appt.doctor_id)}</dd>
+        <dt>{t('assistant')}</dt><dd>{name(assistants, appt.assistant_id)}</dd>
+        <dt>{t('status')}</dt><dd><span className={`badge status-${appt.status}`}>{t(appt.status)}</span></dd>
+      </dl>
+      <div className="actions">
+        {me.permissions.includes('patients.view') && <button className="btn small" onClick={() => onOpenPatient(appt.patient_id)}>{t('patientFile')}</button>}
+        {nextSteps(me, appt).map((s) => (
+          <button key={s} className="btn small primary" disabled={busy} onClick={() => run(`appointments/${appt.id}/status`, { status: s })}>{t(s)}</button>
+        ))}
+        {canMove(me, appt) && !moving && <button className="btn small ghost" onClick={() => setMoving(true)}>{t('reschedule')}</button>}
+      </div>
+      {moving && (
+        <form className="form inline" onSubmit={(e) => {
+          e.preventDefault();
+          if (form.end <= form.start) { setError(t('errEndBeforeStart')); return; }
+          run(`appointments/${appt.id}/move`, { room_id: Number(form.room), doctor_id: Number(form.doctor), start: form.start, end: form.end });
+        }}>
+          <label>{t('room')}<select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+          <label>{t('doctor')}<select value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
+          <label>{t('start')}<input type="datetime-local" required value={form.start}
+            onChange={(e) => setForm({ ...form, start: e.target.value, end: plusMinutes(e.target.value, duration) })} /></label>
+          <label>{t('end')}<input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+          <button className="btn primary" disabled={busy}>{t('save')}</button>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** Day-of-week index and minute helpers re-exported for the grid. */
+export { zoned };

@@ -25,6 +25,7 @@ export type Appointment = {
   room_id: number;
   doctor_id: number;
   assistant_id: number | null;
+  patient_name?: string;
   start: string; // ISO, UTC
   end: string;
   status: AppointmentStatus;

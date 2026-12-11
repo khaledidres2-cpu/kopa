@@ -1,26 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { errorMessage, useLang } from '../i18n';
-import type { Appointment, AppointmentStatus, Assistant, Doctor, Me, Patient, Room } from '../types';
-
-// Mirrors the rules enforced by the API (backend/app/routers/appointments.py).
-const STAFF_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
-  booked: ['waiting', 'cancelled', 'no_show'],
-  waiting: ['called', 'cancelled', 'no_show'],
-  called: ['with_doctor', 'waiting'],
-  reception: ['completed'],
-};
-const DOCTOR_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
-  called: ['with_doctor'],
-  with_doctor: ['reception'],
-};
+import type { Appointment, Assistant, Doctor, Me, Patient, Room } from '../types';
+import { nextSteps as stepsFor } from '../lib/visitFlow';
 
 type Props = { me: Me; rooms: Room[]; reloadKey: number; onOpenPatient: (id: number) => void };
 
 export default function AppointmentsPanel({ me, rooms, reloadKey, onOpenPatient }: Props) {
   const { lang, t } = useLang();
   const canBook = me.permissions.includes('appointments.book');
-  const canFlow = me.permissions.includes('appointments.flow');
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -97,8 +85,7 @@ export default function AppointmentsPanel({ me, rooms, reloadKey, onOpenPatient 
     }));
   }
 
-  const nextSteps = (a: Appointment) =>
-    (me.role === 'doctor' ? DOCTOR_NEXT[a.status] : canFlow ? STAFF_NEXT[a.status] : undefined) ?? [];
+  const nextSteps = (a: Appointment) => stepsFor(me, a);
   const nameOf = (list: { id: number; full_name: string }[], id: number | null) => list.find((x) => x.id === id)?.full_name;
   const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [field]: e.target.value });

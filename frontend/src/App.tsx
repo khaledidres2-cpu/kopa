@@ -12,8 +12,9 @@ import AccountPage from './components/AccountPage';
 import SetupPage from './components/setup/SetupPage';
 import PatientFilePage from './components/patient/PatientFilePage';
 import QuickSearch from './components/patient/QuickSearch';
+import CalendarPage from './components/calendar/CalendarPage';
 
-type Page = 'home' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'calendar' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -69,6 +70,7 @@ export default function App() {
   // Menu items appear only for what this person may use (the API enforces the same rules).
   const menu: { page: Page; label: TextKey; show: boolean }[] = [
     { page: 'home', label: 'navHome', show: true },
+    { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'permissions', label: 'navPermissions', show: isOwner },
     { page: 'settings', label: 'navSettings', show: isOwner },
@@ -125,6 +127,7 @@ export default function App() {
                 {can('appointments.view') && <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
               </>
             )}
+            {page === 'calendar' && can('appointments.view') && <CalendarPage me={me} rooms={rooms} onOpenPatient={openPatient} />}
             {page === 'patient' && patientId !== null && (
               <PatientFilePage me={me} patientId={patientId} rooms={rooms} onBack={() => setPage('home')} />
             )}

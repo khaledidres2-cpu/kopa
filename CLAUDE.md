@@ -35,6 +35,9 @@ Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user manag
 - Simulated locally on PostgreSQL 16: start script, migrations, secure cookie, origin check, restart without duplicate seed — all OK. LIVE 2026-12-11: https://kopa-clink.netlify.app (owner login works, demo data, fake only). Sudan reachability still unverified. Neon password was exposed in a screenshot — Khaled advised to reset it.
 - GitHub repo khaledidres2-cpu/kopa: v0.4 pushed 2026-12-11 (old v0.1 upload kept in history via merge). Claude GitHub app installed; Claude can push. Recommend the repo be private.
 
+## After the trial (Khaled, 2026-12-11)
+Khaled will pay for an official domain and larger storage once the trial ends. Before that: confirm costs with him first; move API off the sleeping free instance, upgrade Neon in place (billing change, no data migration), set up backups + tested restore, private repo, custom domain on the interface (APP_ORIGIN must then be updated).
+
 ## Next
 1. Test the live trial from Sudan; Khaled resets Neon password.
 2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.

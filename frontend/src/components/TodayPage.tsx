@@ -10,7 +10,7 @@ const POLL_MS = 5000;
 
 /** Home page = reception's control panel for today: arrivals, each room's line, and the doctor's "room ready" alerts. */
 export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
-  me: Me; rooms: Room[]; reloadKey: number; onOpenPatient: (id: number) => void;
+  me: Me; rooms: Room[]; reloadKey: number; onOpenPatient: (id: number, tab?: string) => void;
 }) {
   const { lang, t } = useLang();
   const today = todayIn(me.timezone);
@@ -195,7 +195,9 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
               <div key={a.id} className="visit-row">
                 <span className="queue-no num">{a.queue_number ?? '—'}</span>
                 <div className="visit-who">{who(a, `${roomName(a.room_id)} · ${doctorName(a.doctor_id)}`)}</div>
-                <div className="actions">{buttons(a)}</div>
+                <div className="actions">
+                  {me.permissions.includes('finance.bill' as never) && <button className="btn small primary" onClick={() => onOpenPatient(a.patient_id, 'account')}>{t('finCheckout')}</button>}
+                  {buttons(a)}</div>
               </div>
             ))}
           </div>

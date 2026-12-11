@@ -2,6 +2,11 @@
 
 Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. Owner: Khaled (not a developer — explain in simple Arabic, run commands yourself, list manual steps exactly). Reply to him in Arabic only, with no English words at all.
 
+## The five phases (Khaled's original brief)
+1 Foundation · 2 Treatment · 3 Money (price list, invoices, configurable TAX, discounts, partial payment, patient statement + quote PDF, expenses, doctor shares, dashboard: revenue, receivables, doctor performance, no-shows) · 4 CRM & growth (leads Kanban with source/owner/follow-up date, "Send WhatsApp" button with ready message via wa.me, recall list for periodic check-ups, online booking page, post-visit rating via QR) · 5 Operations (inventory: quantities, reorder level, expiry; lab orders + delivery tracking [done in Phase 2]; tasks and staff attendance). Later, not now but keep the door open: WhatsApp Business API, reply bot, insurance/claims, government e-invoicing, AI assistant, mobile app, multi-branch.
+- Khaled 2026-12-12 03:30: "complete everything for the whole system without stopping; I will review all in the morning" → Phases 3 gaps, 4 and 5 built overnight; he reviews and accepts in the morning.
+- Checkout (Khaled 2026-12-12): the account must not feel separate. Patient file shows a money strip (owed, work done not billed) with 'Bill & pay'; doctor sets the price when approving work done (plan-items complete accepts price); POST /patients/{id}/checkout issues the invoice and (if amount > 0) records the payment in one transaction; paying 0 still creates the invoice (amount stays owed). Reception's 'at reception' list has a 'Bill & pay' button.
+
 ## Approved decisions
 - Five-phase plan from the original brief. One phase at a time; tests + how-to-try + owner approval after each; git commit after each successful step.
 - Stack: FastAPI + PostgreSQL + SQLAlchemy + Alembic; React + TypeScript + Vite + Tailwind.

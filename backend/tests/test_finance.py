@@ -172,3 +172,28 @@ def test_expenses_daily_close_reports_and_doctor_shares(client):
     assert client.get("/api/finance/summary").status_code == 403
     client.login_as("doctor")
     assert client.get("/api/finance/doctor-shares").status_code == 403                  # not granted by default
+
+
+def test_doctor_price_and_one_step_checkout(client):
+    import json as _json
+    pid, plan, rct, fill, cash, bankak = prepare(client)
+    # the doctor sets the real price when approving the work as done
+    done = client.post(f"/api/plan-items/{fill['id']}/complete", json={"price": "35000"}).json()
+    assert next(i for i in done["items"] if i["id"] == fill["id"])["price"] == "35000.00"
+    client.login_as("reception")
+    acct = client.get(f"/api/patients/{pid}/account").json()
+    assert sorted(u["price"] for u in acct["unbilled"]) == ["35000.00", "50000.00"]
+    checkout = lambda body, files=None: client.post(f"/api/patients/{pid}/checkout", data={"data": _json.dumps(body)}, files=files)  # noqa: E731
+    # Bankak without the screenshot → nothing is saved (no half invoice)
+    r = checkout({"patient_id": pid, "treatment_item_ids": [rct["id"]], "payment": {"method_id": bankak["id"], "amount": "1000", "reference": "Z1"}})
+    assert r.json()["detail"]["code"] == "receipt_needed"
+    assert client.get(f"/api/patients/{pid}/account").json()["invoices"] == []
+    # paid nothing today → the invoice is still issued and the amount stays owed
+    r = checkout({"patient_id": pid, "treatment_item_ids": [rct["id"]], "item_prices": {str(rct["id"]): "45000"}})
+    assert r.status_code == 201 and r.json()["invoice"]["total"] == "45000.00" and r.json()["payment"] is None
+    assert r.json()["balance"]["due"] == "45000.00"
+    # pays part in cash in the same step
+    r = checkout({"patient_id": pid, "treatment_item_ids": [fill["id"]], "payment": {"method_id": cash["id"], "amount": "20000"}}).json()
+    assert r["invoice"]["code"] == "INV-000002" and r["payment"]["status"] == "confirmed"
+    assert r["balance"] == {"invoiced": "80000.00", "paid": "20000.00", "pending": "0.00", "due": "60000.00"}
+    assert client.get(f"/api/patients/{pid}/account").json()["unbilled"] == []

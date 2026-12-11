@@ -3,7 +3,7 @@ import { api, formatMoney } from '../../api';
 import { errorMessage, useLang, type TextKey, pickName } from '../../i18n';
 import { normalizeSurfaces, STATUS_COLOR, type Dentition, type Status } from '../../lib/dental';
 import type { Me, Patient, Room } from '../../types';
-import { QuickBooking } from '../calendar/Dialogs';
+import { Modal, QuickBooking } from '../calendar/Dialogs';
 import { SignDialog, type Consent } from '../clinical/ConsentsTab';
 import type { ChartData } from '../chart/DentalChart';
 import ToothChart, { useToothSelection } from '../chart/ToothChart';
@@ -149,6 +149,10 @@ function PlanCard({ plan, canEdit, fmtDate, run, onAlternative, onAdd, adding, p
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState('');
   const [cancelling, setCancelling] = useState<number | null>(null);
+  const [completing, setCompleting] = useState<{ id: number; name: string; price: string; currency: string } | null>(null);
+  const [donePrice, setDonePrice] = useState('');
+  const [doneNote, setDoneNote] = useState('');
+  useEffect(() => { if (completing) { setDonePrice(String(Number(completing.price))); setDoneNote(''); } }, [completing]);
   const isOpen = plan.status === 'proposed' || plan.status === 'accepted';
   const phases = [...new Set(plan.items.map((i) => i.phase))].sort((a, b) => a - b);
   const pct = plan.progress.total ? Math.round((plan.progress.done / plan.progress.total) * 100) : 0;
@@ -201,7 +205,7 @@ function PlanCard({ plan, canEdit, fmtDate, run, onAlternative, onAdd, adding, p
                       </form>
                     ) : (
                       <>
-                        {plan.status === 'accepted' && <button className="btn small primary" onClick={() => run(`plan-items/${i.id}/complete`, {}, t('itemCompletedMsg'))}>{t('chartMarkDone')}</button>}
+                        {plan.status === 'accepted' && <button className="btn small primary" onClick={() => setCompleting({ id: i.id, name: i.name, price: i.price, currency: i.currency })}>{t('chartMarkDone')}</button>}
                         <select aria-label={t('priorityLabel')} value={i.priority} onChange={(e) => run(`plan-items/${i.id}`, { phase: i.phase, priority: e.target.value, note: i.note })}>
                           {PRIORITIES.map((p) => <option key={p} value={p}>{t(`prio_${p}` as TextKey)}</option>)}
                         </select>
@@ -237,6 +241,22 @@ function PlanCard({ plan, canEdit, fmtDate, run, onAlternative, onAdd, adding, p
         </div>
       )}
       {adding && <AddItems planId={plan.id} patientId={patientId} onAdded={onAdded} />}
+      {completing && (
+        <Modal title={`${t('chartMarkDone')} — ${completing.name}`} onClose={() => setCompleting(null)}>
+          <form className="form" onSubmit={async (e) => {
+            e.preventDefault();
+            const body: { note: string; price?: string } = { note: doneNote };
+            if (donePrice !== '' && Number(donePrice) !== Number(completing.price)) body.price = donePrice;
+            if (await run(`plan-items/${completing.id}/complete`, body, t('itemCompletedMsg'))) setCompleting(null);
+          }}>
+            <label>{t('donePrice')} ({completing.currency === 'USD' ? t('USD') : t('SDG')})
+              <input className="num" inputMode="decimal" value={donePrice} onChange={(e) => setDonePrice(e.target.value)} /></label>
+            <p className="muted small">{t('donePriceHint')}</p>
+            <label>{t('notes')}<input maxLength={500} value={doneNote} onChange={(e) => setDoneNote(e.target.value)} /></label>
+            <div className="row"><button className="btn primary">{t('confirmDone')}</button></div>
+          </form>
+        </Modal>
+      )}
     </article>
   );
 }

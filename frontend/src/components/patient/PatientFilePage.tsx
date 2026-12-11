@@ -1,5 +1,5 @@
 import { remember } from '../../lib/recent';
-import AccountTab from '../finance/AccountTab';
+import AccountTab, { MoneyStrip } from '../finance/AccountTab';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
@@ -37,6 +37,8 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
   const { lang, t } = useLang();
   const can = (p: string) => me.permissions.includes(p as never);
   const [file, setFile] = useState<PatientFile | null>(null);
+  const [moneyTick, setMoneyTick] = useState(0);   // account changed → refresh the money strip
+  const [accountKey, setAccountKey] = useState(0); // strip checkout → reload the account tab
   const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'details');
   const [alerts, setAlerts] = useState<SmartAlert[]>([]);
   const [error, setError] = useState('');
@@ -107,6 +109,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
         <button className="btn ghost" onClick={onBack}>{t('backToList')}</button>
       </div>
       {file.allergies && <AllergyBanner allergies={file.allergies} />}
+      {can('finance.view') && <MoneyStrip key={`${tab}-${moneyTick}`} me={me} patient={{ id: file.id, name: file.name }} onChanged={() => setAccountKey((k) => k + 1)} />}
       <SmartAlerts alerts={alerts} compact onOpen={(x) => setTab(x as Tab)} />
 
       <div className="tabs" role="tablist">
@@ -124,7 +127,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
       {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
       {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
       {tab === 'timeline' && <TimelineTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'account' && <AccountTab me={me} patient={{ id: file.id, name: file.name }} />}
+      {tab === 'account' && <AccountTab key={accountKey} me={me} patient={{ id: file.id, name: file.name }} onChanged={() => setMoneyTick((k) => k + 1)} />}
       {tab === 'consents' && <ConsentsTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'perio' && <PerioTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'endo' && <EndoTab me={me} patient={{ id: file.id, name: file.name }} />}

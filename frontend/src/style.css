@@ -1074,3 +1074,8 @@ li.voided { opacity: .55; text-decoration: line-through; }
 .agree-line input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; }
 .account-tab label.row input[type=checkbox], .fin-form label.row input[type=checkbox] { width: auto; flex: none; }
 .kw-kpi-text strong { white-space: nowrap; font-size: clamp(17px, 1.6vw, 22px); }
+.money-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); margin: 6px 0; }
+.money-strip.owes { border-color: #fecdca; background: color-mix(in srgb, #fef3f2 60%, var(--surface)); }
+.dark .money-strip.owes { background: #2a1a17; border-color: #6b2a22; }
+.money-strip .btn { margin-inline-start: auto; }
+.fin-edit-row label.row { flex: 1 1 220px; }

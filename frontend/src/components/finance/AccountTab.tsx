@@ -15,17 +15,17 @@ const can = (me: Me, p: string) => me.role === 'owner' || me.permissions.include
 const day = (iso: string | null, tz: string) => (iso ? localDay(iso, tz) : '');
 
 /** The patient's money in one place: balance, work done but not billed, invoices, payments, quotes and instalments. */
-export default function AccountTab({ me, patient }: { me: Me; patient: { id: number; name: string } }) {
+export default function AccountTab({ me, patient, onChanged }: { me: Me; patient: { id: number; name: string }; onChanged?: () => void }) {
   const { t } = useLang();
   const money = useMoney();
   const label = useStatusLabel();
   const [acc, setAcc] = useState<Account | null>(null);
   const [error, setError] = useState('');
   const [picked, setPicked] = useState<number[]>([]);
-  const [dialog, setDialog] = useState<null | { kind: 'invoice' } | { kind: 'payment'; invoice?: number; installment?: number; refund?: boolean } | { kind: 'quote' }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'checkout' } | { kind: 'invoice' } | { kind: 'payment'; invoice?: number; installment?: number; refund?: boolean } | { kind: 'quote' }>(null);
   const [openInvoice, setOpenInvoice] = useState<number | null>(null);
   const [openQuote, setOpenQuote] = useState<number | null>(null);
-  const load = () => api<Account>(`patients/${patient.id}/account`).then((a) => { setAcc(a); setError(''); }).catch((e) => setError(errorMessage(t, e)));
+  const load = () => api<Account>(`patients/${patient.id}/account`).then((a) => { setAcc(a); setError(''); onChanged?.(); }).catch((e) => setError(errorMessage(t, e)));
   useEffect(() => { load(); }, [patient.id]);
   if (!acc) return error ? <p className="alert">{error}</p> : <p className="muted">{t('loading')}</p>;
   const b = acc.balance;
@@ -44,8 +44,9 @@ export default function AccountTab({ me, patient }: { me: Me; patient: { id: num
       </div>
       {bill && (
         <div className="row start kw-actions">
-          <button className="btn primary" onClick={() => setDialog({ kind: 'payment' })}>{t('finRecordPayment')}</button>
-          <button className="btn" onClick={() => setDialog({ kind: 'invoice' })}>{t('finNewInvoice')}</button>
+          <button className="btn primary" onClick={() => setDialog({ kind: 'checkout' })}>{t('finCheckout')}</button>
+          <button className="btn" onClick={() => setDialog({ kind: 'payment' })}>{t('finRecordPayment')}</button>
+          <button className="btn ghost" onClick={() => setDialog({ kind: 'invoice' })}>{t('finNewInvoice')}</button>
           <button className="btn" onClick={() => setDialog({ kind: 'quote' })}>{t('finNewQuote')}</button>
           {can(me, 'finance.verify') && Number(b.paid) > 0 && <button className="btn ghost" onClick={() => setDialog({ kind: 'payment', refund: true })}>{t('finRefund')}</button>}
         </div>
@@ -87,6 +88,7 @@ export default function AccountTab({ me, patient }: { me: Me; patient: { id: num
         </Card>
       </div>
 
+      {dialog?.kind === 'checkout' && <CheckoutDialog patient={patient} account={acc} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'invoice' && <InvoiceDialog patient={patient} account={acc} preselected={picked} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'payment' && <PaymentDialog patient={patient} account={acc} invoiceId={dialog.invoice} installmentId={dialog.installment}
         refund={dialog.refund} onClose={() => setDialog(null)} onDone={done} />}
@@ -95,6 +97,117 @@ export default function AccountTab({ me, patient }: { me: Me; patient: { id: num
         onPay={(id) => setDialog({ kind: 'payment', invoice: id })} />}
       {openQuote && <QuotePanel me={me} id={openQuote} onClose={() => { setOpenQuote(null); load(); }} />}
     </div>
+  );
+}
+
+/** Shown at the top of every patient file (finance.view): what is owed, work not yet billed, and one button for
+ *  the end-of-visit bill + payment. */
+export function MoneyStrip({ me, patient, onChanged }: { me: Me; patient: { id: number; name: string }; onChanged?: () => void }) {
+  const { t } = useLang();
+  const money = useMoney();
+  const [acc, setAcc] = useState<Account | null>(null);
+  const [open, setOpen] = useState(false);
+  const load = () => api<Account>(`patients/${patient.id}/account`).then(setAcc).catch(() => setAcc(null));
+  useEffect(() => { load(); }, [patient.id]);
+  if (!acc) return null;
+  const due = Number(acc.balance.due);
+  const work = acc.unbilled.reduce((a, u) => a + Number(u.price) * (u.currency === 'USD' ? Number(acc.usd_rate || 0) : 1), 0);
+  return (
+    <div className={`money-strip ${due > 0 ? 'owes' : ''}`}>
+      <span>{due < 0 ? t('finCredit') : t('finDueNow')}: <strong className="num">{money(Math.abs(due))}</strong></span>
+      {Number(acc.balance.pending) > 0 && <span className="muted">{t('finPending')}: <span className="num">{money(acc.balance.pending)}</span></span>}
+      {acc.unbilled.length > 0 && <span className="badge urgent">{t('finUnbilledShort').replace('{n}', String(acc.unbilled.length))} · <span className="num">{money(work)}</span></span>}
+      {can(me, 'finance.bill') && <button className="btn small primary" onClick={() => setOpen(true)}>{t('finCheckout')}</button>}
+      {open && <CheckoutDialog patient={patient} account={acc} onClose={() => setOpen(false)} onDone={() => { setOpen(false); load(); onChanged?.(); }} />}
+    </div>
+  );
+}
+
+/** End of visit in one window: what was done (prices editable), anything extra, how much the patient pays now (0 is
+ *  fine — the invoice is still made and the rest stays owed). Saved all together or not at all. */
+export function CheckoutDialog({ patient, account, onClose, onDone }: {
+  patient: { id: number; name: string }; account: Account; onClose: () => void; onDone: () => void;
+}) {
+  const { t } = useLang();
+  const money = useMoney();
+  const { services, methods } = useCatalog();
+  const rate = Number(account.usd_rate || 0);
+  const toSdg = (p: string, c: string) => Number(p || 0) * (c === 'USD' ? rate : 1);
+  const [items, setItems] = useState<Record<number, string>>(() => Object.fromEntries(account.unbilled.map((u) => [u.id, String(toSdg(u.price, u.currency))])));
+  const [lines, setLines] = useState<Draft[]>(account.unbilled.length ? [] : [{ ...emptyLine }]);
+  const [discount, setDiscount] = useState('');
+  const [reason, setReason] = useState('');
+  const [paid, setPaid] = useState<string | null>(null);
+  const [method, setMethod] = useState('');
+  const [reference, setReference] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [dupes, setDupes] = useState<Dupe[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!method && methods[0]) setMethod(String(methods[0].id)); }, [methods]);
+  const chosen = Object.entries(items);
+  const total = chosen.reduce((a, [, v]) => a + Number(v || 0), 0) + lines.reduce((a, l) => a + toSdg(l.price, l.currency) * l.qty, 0) - Number(discount || 0);
+  const pay = paid ?? String(Math.max(total, 0));
+  const m = methods.find((x) => x.id === Number(method));
+  const paying = Number(pay) > 0;
+  async function save(confirmDuplicate = false) {
+    setBusy(true); setError('');
+    const changed = Object.fromEntries(chosen.filter(([id, v]) => {
+      const u = account.unbilled.find((x) => x.id === Number(id))!; return Number(v) !== toSdg(u.price, u.currency);
+    }));
+    const body = { patient_id: patient.id, treatment_item_ids: chosen.map(([id]) => Number(id)), item_prices: changed,
+      lines: lines.filter((l) => l.service_id || l.description).map(linePayload), discount: discount || '0', discount_reason: reason,
+      payment: paying ? { method_id: Number(method), amount: pay, currency: 'SDG', reference, confirm_duplicate: confirmDuplicate } : null };
+    const f = new FormData();
+    f.set('data', JSON.stringify(body));
+    if (paying && file) f.set('receipt', file);
+    try { await apiUpload(`patients/${patient.id}/checkout`, f); onDone(); } catch (e) {
+      const d = e instanceof ApiError ? (e.detail as { code?: string; matches?: Dupe[] } | null) : null;
+      if (d?.code === 'duplicate_transfer') setDupes(d.matches ?? []); else setError(errorMessage(t, e));
+    } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`${t('finCheckout')} — ${patient.name}`} onClose={onClose}>
+      <form className="form fin-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        {account.unbilled.length > 0 ? <fieldset><legend>{t('finDoneWork')}</legend>
+          {account.unbilled.map((u) => (
+            <div key={u.id} className="fin-edit-row">
+              <label className="row start grow"><input type="checkbox" checked={u.id in items} onChange={(e) => {
+                const next = { ...items }; if (e.target.checked) next[u.id] = String(toSdg(u.price, u.currency)); else delete next[u.id]; setItems(next);
+              }} /> <span>{u.name}{u.tooth && <span className="num"> · {u.tooth}</span>}</span></label>
+              {u.id in items && <input className="num" inputMode="decimal" aria-label={t('finPrice')} value={items[u.id]}
+                onChange={(e) => setItems({ ...items, [u.id]: e.target.value })} />}
+            </div>
+          ))}
+          <p className="muted small">{t('finPriceEditHint')}</p>
+        </fieldset> : <p className="muted">{t('finNoDoneWork')}</p>}
+        <fieldset><legend>{t('finOtherLines')}</legend><LinesEditor lines={lines} setLines={setLines} services={services} usd={!!account.usd_rate} /></fieldset>
+        <div className="row start"><label>{t('finDiscount')}<input className="num" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          {Number(discount) > 0 && <label className="grow">{t('finDiscountReason')}<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}</div>
+        <p className="fin-total">{t('finTotal')}: <strong className="num">{money(total)}</strong>
+          {Number(account.balance.due) !== 0 && <span className="muted small"> · {t('finEarlierBalance')} <span className="num">{money(account.balance.due)}</span></span>}</p>
+        <fieldset><legend>{t('finPaidNow')}</legend>
+          <div className="row start">
+            <label className="grow">{t('finAmount')}<input className="num" inputMode="decimal" value={pay} onChange={(e) => setPaid(e.target.value)} /></label>
+            {paying && <label>{t('finMethod')}<select value={method} onChange={(e) => setMethod(e.target.value)}>{methods.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+          </div>
+          <p className="muted small">{t('finZeroHint')}</p>
+          {paying && m?.requires_reference && <label>{t('finReference')}<input value={reference} required onChange={(e) => setReference(e.target.value)} /></label>}
+          {paying && m?.requires_receipt && <label>{t('finReceiptImage')}<input type="file" accept="image/*,application/pdf" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>}
+          {paying && m && (m.requires_reference || m.requires_receipt) && <p className="hint">{t('finTransferHint')}</p>}
+        </fieldset>
+        {dupes && (
+          <div className="warning"><strong>{t('finDuplicateTitle')}</strong>
+            <ul>{dupes.map((d) => <li key={d.code}><span className="num">{d.code}</span> · {d.patient_name} · <span className="num">{money(d.amount_sdg)}</span></li>)}</ul>
+            <div className="row"><button type="button" className="btn ghost" onClick={() => setDupes(null)}>{t('cancel')}</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>{t('finSaveAnyway')}</button></div>
+          </div>
+        )}
+        {error && <p className="alert">{error}</p>}
+        {!dupes && <div className="row"><button className="btn primary" disabled={busy || (!chosen.length && !lines.some((l) => l.service_id || l.description))}>
+          {paying ? t('finSaveBillAndPay') : t('finSaveBillOnly')}</button></div>}
+      </form>
+    </Modal>
   );
 }
 

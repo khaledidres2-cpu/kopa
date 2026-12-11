@@ -338,6 +338,8 @@ def complete_with_chart(db: Session, item: TreatmentItem, user: User, now: datet
 class Completion(BaseModel):
     appointment_id: int | None = None
     note: str = Field(default="", max_length=500)
+    # The doctor may set the actual price of what was done (in the item's currency); kept in the audit log.
+    price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
 
 
 @router.post("/plan-items/{item_id:int}/complete")
@@ -356,9 +358,13 @@ def complete(item_id: int, data: Completion, user: User = Depends(current_user),
     now = datetime.now(timezone.utc)
     if data.note.strip():
         item.note = (item.note + " — " if item.note else "") + data.note.strip()
+    old_price = item.price
+    if data.price is not None and not item.billed:
+        item.price = data.price
     resolved = complete_with_chart(db, item, user, now, data.appointment_id)
     audit(db, user, "plan.item_complete", plan.patient_id, item_id=item.id, name=item.name, tooth=item.tooth,
-          resolved=resolved, appointment_id=data.appointment_id)
+          resolved=resolved, appointment_id=data.appointment_id,
+          **({"price_from": str(old_price), "price_to": str(item.price)} if item.price != old_price else {}))
     db.commit()
     return plan_view(db, plan)
 

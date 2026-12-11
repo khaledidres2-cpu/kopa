@@ -130,6 +130,8 @@ class InvoiceInput(BaseModel):
     patient_id: int
     doctor_id: int | None = None
     treatment_item_ids: list[int] = Field(default_factory=list, max_length=100)
+    # Price actually charged for a done item (SDG), when it differs from the planned price. Audited.
+    item_prices: dict[int, Decimal] = Field(default_factory=dict)
     lines: list[LineInput] = Field(default_factory=list, max_length=100)
     discount: Decimal = Field(default=Decimal(0), ge=0, max_digits=14, decimal_places=2)
     discount_reason: str = Field(default="", max_length=200)
@@ -168,7 +170,10 @@ def build_lines(db: Session, user: User, patient: Patient, data: InvoiceInput, r
                 proc = db.get(LibraryItem, it.procedure_id)
                 svc_id = json.loads(proc.data or "{}").get("service_id") if proc else None
                 svc = db.get(Service, svc_id) if svc_id else None
-            unit = to_sdg(it.price, it.currency, rate)
+            override = data.item_prices.get(it.id)
+            if override is not None and (override < 0 or override > Decimal("1e11")):
+                raise HTTPException(422, {"code": "bad_price"})
+            unit = money(override) if override is not None else to_sdg(it.price, it.currency, rate)
             lines.append(InvoiceLine(tenant_id=user.tenant_id, service_id=svc.id if svc else None, treatment_item_id=it.id,
                                      doctor_id=doctor_of(db, it, plan, data.doctor_id), description=it.name,
                                      tooth=it.tooth, qty=1, orig_currency=it.currency, orig_price=money(it.price),
@@ -224,6 +229,13 @@ def issue_invoice(db: Session, user: User, inv: Invoice) -> None:
 @router.post("/invoices", status_code=201)
 def create_invoice(data: InvoiceInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_permission(db, user, "finance.bill")
+    inv = make_invoice(db, user, data)
+    db.commit()
+    lines = list(db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id).order_by(InvoiceLine.id)))
+    return invoice_view(db, inv, lines, Decimal(0))
+
+
+def make_invoice(db: Session, user: User, data: InvoiceInput) -> Invoice:
     p = get_patient(db, user, data.patient_id)
     if data.doctor_id:
         doc = get_in_tenant(db, User, data.doctor_id, user)
@@ -248,10 +260,10 @@ def create_invoice(data: InvoiceInput, user: User = Depends(current_user), db: S
     db.flush()
     if data.issue:
         issue_invoice(db, user, inv)
+    changed = {ln.treatment_item_id: s(ln.unit_price) for ln in lines if ln.treatment_item_id in data.item_prices}
     audit(db, user, "invoice.create", p.id, invoice_id=inv.id, total=s(inv.total), issued=data.issue,
-          discount=s(inv.discount))
-    db.commit()
-    return invoice_view(db, inv, lines, Decimal(0))
+          discount=s(inv.discount), **({"prices_set": changed} if changed else {}))
+    return inv
 
 
 def get_invoice(db: Session, user: User, invoice_id: int) -> Invoice:
@@ -363,26 +375,21 @@ def clean_reference(value: str) -> str:
     return re.sub(r"[\s\-_/.]", "", (value or "").translate(ARABIC_DIGITS)).upper()[:80]
 
 
-@router.post("/payments", status_code=201)
-async def record_payment(patient_id: int = Form(...), method_id: int = Form(...), amount: Decimal = Form(..., gt=0, max_digits=14, decimal_places=2),
-                         currency: str = Form("SDG"), kind: str = Form("payment"), invoice_id: int | None = Form(None),
-                         installment_id: int | None = Form(None), reference: str = Form("", max_length=120),
-                         note: str = Form("", max_length=300), confirm_duplicate: bool = Form(False),
-                         receipt: UploadFile | None = File(None), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_permission(db, user, "finance.bill")
+def take_payment(db: Session, user: User, p: Patient, *, method_id: int, amount: Decimal, currency: str = "SDG",
+                 kind: str = "payment", inv: Invoice | None = None, installment_id: int | None = None, reference: str = "",
+                 note: str = "", confirm_duplicate: bool = False, data: bytes = b"") -> Payment:
+    """Records a payment/refund in the open transaction (the caller commits)."""
     if kind not in ("payment", "refund"):
         raise HTTPException(422, {"code": "kind"})
     if kind == "refund":
         require_permission(db, user, "finance.verify")
-    p = get_patient(db, user, patient_id)
+    if amount <= 0:
+        raise HTTPException(422, {"code": "amount"})
     method = get_in_tenant(db, PaymentMethod, method_id, user)
     if not method.active:
         raise HTTPException(422, {"code": "method_inactive"})
-    inv = None
-    if invoice_id is not None:
-        inv = get_invoice(db, user, invoice_id)
-        if inv.patient_id != p.id or inv.status != "issued":
-            raise HTTPException(422, {"code": "bad_invoice"})
+    if inv is not None and (inv.patient_id != p.id or inv.status != "issued"):
+        raise HTTPException(422, {"code": "bad_invoice"})
     if installment_id is not None:
         inst = get_in_tenant(db, Installment, installment_id, user)
         if inst.patient_id != p.id or inst.cancelled:
@@ -390,13 +397,12 @@ async def record_payment(patient_id: int = Form(...), method_id: int = Form(...)
     ref = clean_reference(reference)
     if method.requires_reference and kind == "payment" and not ref:
         raise HTTPException(422, {"code": "reference_needed"})
-    data, kind_of_file = b"", ""
-    if receipt is not None and receipt.filename:
-        data = await receipt.read(MAX_RECEIPT + 1)
+    file_type = ""
+    if data:
         if len(data) > MAX_RECEIPT:
             raise HTTPException(413, {"code": "too_large"})
-        kind_of_file = detect_type(data[:16]) or ""
-        if kind_of_file not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
+        file_type = detect_type(data[:16]) or ""
+        if file_type not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
             raise HTTPException(422, {"code": "type"})
     if method.requires_receipt and kind == "payment" and not data:
         raise HTTPException(422, {"code": "receipt_needed"})
@@ -426,11 +432,72 @@ async def record_payment(patient_id: int = Form(...), method_id: int = Form(...)
     db.add(pay)
     db.flush()
     if data:
-        db.add(PaymentReceipt(payment_id=pay.id, tenant_id=user.tenant_id, content_type=kind_of_file, data=data))
+        db.add(PaymentReceipt(payment_id=pay.id, tenant_id=user.tenant_id, content_type=file_type, data=data))
     audit(db, user, f"payment.{kind}", p.id, payment_id=pay.id, amount_sdg=s(amount_sdg), method=method.name,
           status=pay.status, duplicate_confirmed=bool(dupes))
+    pay._method_name = method.name  # for the answer
+    pay._duplicate = bool(dupes)
+    return pay
+
+
+async def read_receipt(receipt: UploadFile | None) -> bytes:
+    if receipt is None or not receipt.filename:
+        return b""
+    data = await receipt.read(MAX_RECEIPT + 1)
+    if len(data) > MAX_RECEIPT:
+        raise HTTPException(413, {"code": "too_large"})
+    return data
+
+
+@router.post("/payments", status_code=201)
+async def record_payment(patient_id: int = Form(...), method_id: int = Form(...), amount: Decimal = Form(..., gt=0, max_digits=14, decimal_places=2),
+                         currency: str = Form("SDG"), kind: str = Form("payment"), invoice_id: int | None = Form(None),
+                         installment_id: int | None = Form(None), reference: str = Form("", max_length=120),
+                         note: str = Form("", max_length=300), confirm_duplicate: bool = Form(False),
+                         receipt: UploadFile | None = File(None), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_permission(db, user, "finance.bill")
+    p = get_patient(db, user, patient_id)
+    inv = get_invoice(db, user, invoice_id) if invoice_id is not None else None
+    pay = take_payment(db, user, p, method_id=method_id, amount=amount, currency=currency, kind=kind, inv=inv,
+                       installment_id=installment_id, reference=reference, note=note, confirm_duplicate=confirm_duplicate,
+                       data=await read_receipt(receipt))
     db.commit()
-    return payment_view(pay, {method.id: method.name}) | {"duplicate_confirmed": bool(dupes)}
+    return payment_view(pay, {pay.method_id: pay._method_name}) | {"duplicate_confirmed": pay._duplicate}
+
+
+class CheckoutPayment(BaseModel):
+    method_id: int
+    amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    currency: str = "SDG"
+    reference: str = Field(default="", max_length=120)
+    note: str = Field(default="", max_length=300)
+    confirm_duplicate: bool = False
+
+
+class Checkout(InvoiceInput):
+    payment: CheckoutPayment | None = None
+
+
+@router.post("/patients/{patient_id:int}/checkout", status_code=201)
+async def checkout(patient_id: int, data: str = Form(..., max_length=50_000), receipt: UploadFile | None = File(None),
+                   user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """End-of-visit in one step: the invoice for what was done (issued even if nothing is paid now) and, when the
+    patient pays, the payment on it. All or nothing."""
+    require_permission(db, user, "finance.bill")
+    try:
+        body = Checkout.model_validate_json(data)
+    except ValueError:
+        raise HTTPException(422, {"code": "invalid"})
+    body.patient_id, body.issue = patient_id, True
+    inv = make_invoice(db, user, body)
+    pay = None
+    if body.payment and body.payment.amount > 0:
+        pay = take_payment(db, user, get_patient(db, user, patient_id), method_id=body.payment.method_id,
+                           amount=body.payment.amount, currency=body.payment.currency, inv=inv, reference=body.payment.reference,
+                           note=body.payment.note, confirm_duplicate=body.payment.confirm_duplicate, data=await read_receipt(receipt))
+    db.commit()
+    return {"invoice": invoice_view(db, inv), "payment": payment_view(pay, {pay.method_id: pay._method_name}) if pay else None,
+            "balance": patient_balance(db, user.tenant_id, [patient_id])[patient_id]}
 
 
 class Verify(BaseModel):

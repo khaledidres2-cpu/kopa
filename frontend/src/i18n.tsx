@@ -37,6 +37,47 @@ const text = {
   durationHint: ['تُضبط النهاية تلقائياً بعد نصف ساعة من البداية، ويمكنك تغييرها.', 'End is set 30 minutes after start automatically; you can change it.'],
   refresh: ['تحديث', 'Refresh'],
   noAppointments: ['لا توجد مواعيد', 'No appointments'],
+  // navigation
+  navHome: ['الرئيسية', 'Home'],
+  navUsers: ['الموظفون', 'Staff'],
+  navPermissions: ['الصلاحيات', 'Permissions'],
+  navAccount: ['حسابي', 'My account'],
+  // staff
+  staff: ['الموظفون', 'Staff'],
+  addStaff: ['إضافة موظف', 'Add staff member'],
+  fullName: ['الاسم الكامل', 'Full name'],
+  role: ['الدور', 'Role'],
+  tempPassword: ['كلمة مرور مؤقتة (٨ أحرف على الأقل)', 'Temporary password (at least 8 characters)'],
+  active: ['نشط', 'Active'],
+  inactive: ['موقوف', 'Disabled'],
+  disable: ['إيقاف', 'Disable'],
+  enable: ['تفعيل', 'Enable'],
+  defaultAssistant: ['المساعد الافتراضي', 'Default assistant'],
+  none: ['بدون', 'None'],
+  resetPassword: ['تعيين كلمة مرور جديدة', 'Set new password'],
+  newPassword: ['كلمة المرور الجديدة', 'New password'],
+  save: ['حفظ', 'Save'],
+  saved: ['تم الحفظ.', 'Saved.'],
+  you: ['أنت', 'you'],
+  staffHint: ['أعطِ الموظف بريده وكلمة المرور المؤقتة، واطلب منه تغييرها من "حسابي" بعد أول دخول.', 'Give the staff member their email and temporary password, and ask them to change it under "My account" after first sign-in.'],
+  // permissions
+  permissionsTitle: ['صلاحيات الأدوار', 'Role permissions'],
+  permissionsHint: ['المالك يملك كل الصلاحيات دائماً. إدارة الموظفين والصلاحيات للمالك فقط. الطبيب والمساعد يريان مرضاهم ومواعيدهم فقط.', 'The owner always has everything. Staff and permission management is owner-only. Doctors and assistants only see their own patients and appointments.'],
+  permission: ['الصلاحية', 'Permission'],
+  'perm.patients.view': ['عرض المرضى والبحث', 'View and search patients'],
+  'perm.patients.create': ['تسجيل مرضى جدد', 'Register new patients'],
+  'perm.appointments.view': ['عرض المواعيد', 'View appointments'],
+  'perm.appointments.book': ['حجز المواعيد', 'Book appointments'],
+  'perm.appointments.flow': ['تسجيل الوصول والنداء والإلغاء والإكمال', 'Check-in, call, cancel and complete visits'],
+  'perm.audit.view': ['عرض سجل النشاط', 'View activity log'],
+  // account
+  changePassword: ['تغيير كلمة المرور', 'Change password'],
+  currentPassword: ['كلمة المرور الحالية', 'Current password'],
+  errCurrentPassword: ['كلمة المرور الحالية غير صحيحة، أو الجديدة أقصر من ٨ أحرف.', 'Current password is wrong, or the new one is shorter than 8 characters.'],
+  // booking
+  assistantAuto: ['تلقائي (مساعد الطبيب)', "Automatic (doctor's assistant)"],
+  noAssistant: ['بدون مساعد', 'No assistant'],
+  errEmailUsed: ['هذا البريد مستخدم مسبقاً.', 'This email is already in use.'],
   // statuses
   booked: ['محجوز', 'Booked'],
   waiting: ['في الانتظار', 'Waiting'],
@@ -51,11 +92,15 @@ const text = {
   assistant: ['المساعد', 'Assistant'],
   accountant: ['المحاسب', 'Accountant'],
   role_doctor: ['الطبيب', 'Doctor'],
+  role_owner: ['المالك', 'Owner'],
+  role_assistant: ['المساعد', 'Assistant'],
+  role_accountant: ['المحاسب', 'Accountant'],
   role_reception: ['الاستقبال', 'Reception'],
   // errors
   errOffline: ['لا يوجد اتصال بالخادم. تحقق من الإنترنت.', 'Cannot reach the server. Check the connection.'],
   errLogin: ['البريد أو كلمة المرور غير صحيحة.', 'Wrong email or password.'],
   errTooMany: ['محاولات كثيرة. انتظر 15 دقيقة ثم حاول مجدداً.', 'Too many attempts. Wait 15 minutes and try again.'],
+  errSiteConfig: ['تعذر الدخول: عنوان الموقع غير مضبوط في إعدادات الخادم. تواصل مع الدعم الفني.', 'Sign-in blocked: the site address is not configured on the server. Contact support.'],
   errForbidden: ['ليست لديك صلاحية لهذا الإجراء.', 'You do not have permission for this.'],
   errConflict: ['يوجد تعارض: الوقت أو الغرفة أو الطبيب محجوز، أو الخطوة غير مسموحة الآن.', 'Conflict: time, room or doctor is taken, or this step is not allowed now.'],
   errExists: ['موجود مسبقاً.', 'Already exists.'],
@@ -84,7 +129,7 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
     case 0: return t('errOffline');
     case 401: return context === 'login' ? t('errLogin') : t('errGeneric');
     case 429: return t('errTooMany');
-    case 403: return t('errForbidden');
+    case 403: return context === 'login' ? t('errSiteConfig') : t('errForbidden');
     case 409: return t('errConflict');
     case 422: return t('errInvalid');
     default: return t('errGeneric');

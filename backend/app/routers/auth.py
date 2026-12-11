@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import SESSION_COOKIE, audit, current_user, get_db, token_digest
 from app.models import LoginAttempt, LoginSession, Tenant, User
+from app.permissions import user_permissions
 
 router = APIRouter(prefix="/api")
 password_hasher = PasswordHasher()
@@ -87,4 +88,5 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     clinic = db.get(Tenant, user.tenant_id)
     return {"email": user.email, "full_name": user.full_name, "role": user.role,
-            "clinic": clinic.name, "timezone": clinic.timezone}
+            "clinic": clinic.name, "timezone": clinic.timezone,
+            "permissions": sorted(user_permissions(db, user))}

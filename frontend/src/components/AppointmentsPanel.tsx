@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { errorMessage, useLang } from '../i18n';
-import type { Appointment, AppointmentStatus, Doctor, Me, Patient, Room } from '../types';
+import type { Appointment, AppointmentStatus, Assistant, Doctor, Me, Patient, Room } from '../types';
 
 // Mirrors the rules enforced by the API (backend/app/routers/appointments.py).
 const STAFF_NEXT: Partial<Record<AppointmentStatus, AppointmentStatus[]>> = {
@@ -19,11 +19,14 @@ type Props = { me: Me; rooms: Room[]; reloadKey: number };
 
 export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
   const { lang, t } = useLang();
-  const canBook = me.role === 'owner' || me.role === 'reception';
+  const canBook = me.permissions.includes('appointments.book');
+  const canFlow = me.permissions.includes('appointments.flow');
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [form, setForm] = useState({ patient: '', room: '', doctor: '', start: '', end: '' });
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  // assistant: '' = automatic (doctor's default), '0' = none, otherwise an assistant id
+  const [form, setForm] = useState({ patient: '', room: '', doctor: '', assistant: '', start: '', end: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -34,14 +37,16 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
 
   async function load() {
     try {
-      const [a, p, d] = await Promise.all([
+      const [a, p, d, s] = await Promise.all([
         api<Appointment[]>('appointments'),
-        api<Patient[]>('patients?limit=200'),
+        me.permissions.includes('patients.view') ? api<Patient[]>('patients?limit=200') : Promise.resolve([]),
         api<Doctor[]>('doctors'),
+        api<Assistant[]>('assistants'),
       ]);
       setAppointments(a);
       setPatients(p);
       setDoctors(d);
+      setAssistants(s);
     } catch (e) {
       setError(errorMessage(t, e));
     }
@@ -85,11 +90,14 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
     // datetime-local gives "2027-01-01T09:00" with no zone; the API reads it as clinic time.
     run(() => api('appointments', {
       patient_id: Number(form.patient), room_id: Number(form.room), doctor_id: Number(form.doctor),
+      assistant_id: form.assistant === '' ? null : Number(form.assistant),
       start: form.start, end: form.end,
     }));
   }
 
-  const nextSteps = (a: Appointment) => (me.role === 'doctor' ? DOCTOR_NEXT : STAFF_NEXT)[a.status] ?? [];
+  const nextSteps = (a: Appointment) =>
+    (me.role === 'doctor' ? DOCTOR_NEXT[a.status] : canFlow ? STAFF_NEXT[a.status] : undefined) ?? [];
+  const nameOf = (list: { id: number; full_name: string }[], id: number | null) => list.find((x) => x.id === id)?.full_name;
   const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [field]: e.target.value });
 
@@ -121,6 +129,13 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
               {doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
             </select>
           </label>
+          <label>{t('assistant')}
+            <select value={form.assistant} onChange={set('assistant')}>
+              <option value="">{t('assistantAuto')}</option>
+              <option value="0">{t('noAssistant')}</option>
+              {assistants.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}
+            </select>
+          </label>
           <label>{t('start')} ({t('clinicTime')})
             <input required type="datetime-local" value={form.start} onChange={changeStart} />
           </label>
@@ -138,7 +153,8 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
             <article key={a.id} className="tile">
               <strong>{patients.find((p) => p.id === a.patient_id)?.name ?? `#${a.patient_id}`}</strong>
               <span className="muted">
-                {rooms.find((r) => r.id === a.room_id)?.name} · {doctors.find((d) => d.id === a.doctor_id)?.full_name}
+                {rooms.find((r) => r.id === a.room_id)?.name} · {nameOf(doctors, a.doctor_id)}
+                {a.assistant_id && <> · {nameOf(assistants, a.assistant_id)}</>}
               </span>
               <span className="num">{timeFormat.format(new Date(a.start))}</span>
               <span className={`badge status-${a.status}`}>{t(a.status)}</span>

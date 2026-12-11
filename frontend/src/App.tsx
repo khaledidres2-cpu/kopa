@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
-import { LangContext, makeTranslate, roleLabel, type Lang } from './i18n';
+import { LangContext, makeTranslate, roleLabel, type Lang, type TextKey } from './i18n';
 import type { Me, Room } from './types';
 import LoginForm from './components/LoginForm';
 import RoomsPanel from './components/RoomsPanel';
 import PatientsPanel from './components/PatientsPanel';
 import AppointmentsPanel from './components/AppointmentsPanel';
+import UsersPage from './components/UsersPage';
+import PermissionsPage from './components/PermissionsPage';
+import AccountPage from './components/AccountPage';
+
+type Page = 'home' | 'users' | 'permissions' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -20,6 +25,7 @@ export default function App() {
   const [dark, setDark] = useState(() => readSetting('kopa.theme', 'light') === 'dark');
   const [me, setMe] = useState<Me | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [page, setPage] = useState<Page>('home');
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const t = useMemo(() => makeTranslate(lang), [lang]);
@@ -43,10 +49,18 @@ export default function App() {
     await api('logout', {}).catch(() => {});
     setMe(null);
     setRooms([]);
+    setPage('home');
   }
 
-  const canManagePatients = me?.role === 'owner' || me?.role === 'reception';
-  const seesClinicalLists = me && ['owner', 'reception', 'doctor'].includes(me.role);
+  const can = (permission: string) => me?.permissions.includes(permission as never) ?? false;
+  const isOwner = me?.role === 'owner';
+  // Menu items appear only for what this person may use (the API enforces the same rules).
+  const menu: { page: Page; label: TextKey; show: boolean }[] = [
+    { page: 'home', label: 'navHome', show: true },
+    { page: 'users', label: 'navUsers', show: isOwner },
+    { page: 'permissions', label: 'navPermissions', show: isOwner },
+    { page: 'account', label: 'navAccount', show: true },
+  ];
 
   return (
     <LangContext.Provider value={{ lang, t }}>
@@ -60,25 +74,40 @@ export default function App() {
       </header>
       <p className="banner">{t('previewBanner')}</p>
 
-      <main className="page">
-        {!checked ? null : !me ? (
-          <LoginForm onSignedIn={loadSession} />
-        ) : (
-          <>
-            <div className="heading">
-              <h1>{me.clinic}</h1>
-              <p className="muted">{me.full_name || me.email} · {roleLabel(t, me.role)}</p>
+      {!checked ? null : !me ? (
+        <main className="page"><LoginForm onSignedIn={loadSession} /></main>
+      ) : (
+        <div className="shell">
+          <nav className="sidebar" aria-label={t('appName')}>
+            <div className="who">
+              <strong>{me.clinic}</strong>
+              <span className="muted">{me.full_name || me.email}</span>
+              <span className="muted">{roleLabel(t, me.role)}</span>
             </div>
-            <RoomsPanel rooms={rooms} canAdd={me.role === 'owner'} onChanged={loadSession} />
-            {seesClinicalLists && (
+            {menu.filter((m) => m.show).map((m) => (
+              <button key={m.page} className={`nav-item ${page === m.page ? 'current' : ''}`}
+                aria-current={page === m.page ? 'page' : undefined} onClick={() => setPage(m.page)}>
+                {t(m.label)}
+              </button>
+            ))}
+          </nav>
+
+          <main className="page">
+            {page === 'home' && (
               <>
-                <PatientsPanel canAdd={canManagePatients} onChanged={() => setReloadKey((k) => k + 1)} />
-                <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} />
+                <RoomsPanel rooms={rooms} canAdd={isOwner} onChanged={loadSession} />
+                {can('patients.view') && (
+                  <PatientsPanel canAdd={can('patients.create')} onChanged={() => setReloadKey((k) => k + 1)} />
+                )}
+                {can('appointments.view') && <AppointmentsPanel me={me} rooms={rooms} reloadKey={reloadKey} />}
               </>
             )}
-          </>
-        )}
-      </main>
+            {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
+            {page === 'permissions' && isOwner && <PermissionsPage />}
+            {page === 'account' && <AccountPage me={me} />}
+          </main>
+        </div>
+      )}
     </LangContext.Provider>
   );
 }

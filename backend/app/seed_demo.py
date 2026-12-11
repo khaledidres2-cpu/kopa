@@ -4,7 +4,7 @@ import os
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import DOCTOR, OWNER, RECEPTION, Room, Tenant, User
+from app.models import ACCOUNTANT, ASSISTANT, DOCTOR, OWNER, RECEPTION, Room, Tenant, User
 from app.routers.auth import password_hasher
 
 DEMO_PASSWORD = "DemoOnly123!"  # local default; online, set KOPA_DEMO_PASSWORD
@@ -23,9 +23,14 @@ def seed_demo(engine) -> None:
             db.flush()
             db.add(User(tenant_id=tenant.id, email=f"owner@{domain}", full_name="المالك (تجريبي)", password_hash=pw, role=OWNER))
             db.add(User(tenant_id=tenant.id, email=f"reception@{domain}", full_name="الاستقبال (تجريبي)", password_hash=pw, role=RECEPTION))
+            assistant = User(tenant_id=tenant.id, email=f"assistant@{domain}", full_name="المساعد (تجريبي)", password_hash=pw, role=ASSISTANT)
+            db.add(assistant)
+            db.add(User(tenant_id=tenant.id, email=f"accountant@{domain}", full_name="المحاسب (تجريبي)", password_hash=pw, role=ACCOUNTANT))
+            db.flush()
             for i in range(1, 4):
                 db.add(Room(tenant_id=tenant.id, name=f"غرفة {i}"))
-                db.add(User(tenant_id=tenant.id, email=f"doctor{i}@{domain}", full_name=f"د. تجريبي {i}", password_hash=pw, role=DOCTOR))
+                db.add(User(tenant_id=tenant.id, email=f"doctor{i}@{domain}", full_name=f"د. تجريبي {i}", password_hash=pw, role=DOCTOR,
+                            default_assistant_id=assistant.id if i == 1 else None))
         db.commit()
 
 

@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine
 
 from app.config import load_settings
-from app.routers import appointments, audit_log, auth, patients, rooms
+from app.routers import appointments, audit_log, auth, patients, rooms, users
 
 
 def create_app(database_url: str | None = None, secure_cookies: bool | None = None,
@@ -25,7 +25,7 @@ def create_app(database_url: str | None = None, secure_cookies: bool | None = No
             return Response(status_code=403)
         return await call_next(request)
 
-    for module in (auth, rooms, patients, appointments, audit_log):
+    for module in (auth, rooms, patients, appointments, audit_log, users):
         app.include_router(module.router)
     return app
 

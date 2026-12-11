@@ -11,21 +11,23 @@ Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. 
 - Duplicate patients: API returns 409 `possible_duplicate` with matches (Arabic spelling variants, phone formats incl. +249 / Arabic digits); reception may confirm with `confirm_not_duplicate`.
 - **Trial period must cost $0** (Khaled, 2026-12-11). Hosting approved — see "Hosting" below.
 - No paid services, no real patient data, no integration shown as working unless it is.
+- PDental (pdental.org) reviewed 2026-12-11 as a functional reference only. Khaled: "understand the idea, keep our identity, improve where possible". Adopted into the plan: (1) default assistant per doctor [done], (2) owner-configurable role permissions [done], (3) periodontal chart → Phase 2, (4) multi-step treatments with per-step progress/payment + auto lab order/prescription/follow-up/consent → Phase 2, (5) e-signed online quotes + installment calculator → Phase 3, (6) auto stock deduction on completed procedures + shortage/expiry forecast → Phase 5, (7) broader audit log (views, prints, exports) → gradually. HR/payroll → possible Phase 6 after the five phases. Not relevant: Saudi ZATCA/NPHIES, aesthetics/dermatology module.
 
 ## Code layout
 - `backend/app/config.py` settings from env · `models.py` tables · `deps.py` auth/role/tenant/audit helpers
-- `backend/app/routers/` one file per area: auth, rooms, patients, appointments, audit_log
-- `backend/migrations/` Alembic (0001 initial schema). `seed_demo.py` fake data (KOPA_DEMO=1 only). `demo.py`/`preview.py` local SQLite preview.
-- `frontend/src/` `api.ts`, `i18n.tsx` (all text, AR/EN), `types.ts`, `App.tsx`, `components/*Panel.tsx`
+- `backend/app/permissions.py` permission catalog, defaults, per-clinic overrides (Tenant.role_permissions JSON)
+- `backend/app/routers/` one file per area: auth, rooms, patients, appointments, audit_log, users (staff + permissions, owner only)
+- `backend/migrations/` Alembic (0001 initial schema, 0002 permissions/assistants). `seed_demo.py` fake data (KOPA_DEMO=1 only). `demo.py`/`preview.py` local SQLite preview.
+- `frontend/src/` `api.ts`, `i18n.tsx` (all text, AR/EN), `types.ts`, `App.tsx` (sidebar + pages), `components/*Panel.tsx`, `UsersPage`, `PermissionsPage`, `AccountPage`
 - Visit state rules live in `routers/appointments.py` (TRANSITIONS) and are mirrored in `AppointmentsPanel.tsx`.
 
 ## Tests
 `cd backend && python -m pytest -q` (SQLite). Set `KOPA_TEST_PG_URL=postgresql+psycopg://...` to also run every test on PostgreSQL plus the migration check.
-Last run 2026-12-11: 33 passed on SQLite + PostgreSQL 16. Frontend `npm run build` passes. Browser check done (login, duplicate warning, booking in clinic time from a Dubai-timezone browser, status change, EN/dark, mobile login).
+Last run 2026-12-11: 56 passed on SQLite + PostgreSQL 16 (incl. migrations 0001-0002). Frontend `npm run build` passes. Browser check done (login, duplicate warning, booking in clinic time from a Dubai-timezone browser, status change, EN/dark, mobile login).
 
 ## Status
-Phase 1 in progress (not accepted). Done: login with rate limiting, sessions, tenant isolation (tested), rooms (owner adds), patients (search, duplicate warning), booking with overlap prevention, visit statuses with role rules, audit log with details, PostgreSQL + Alembic.
-Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user management screen, assistant/accountant permissions, full patient file (history, allergies, attachments), calendar day/week/month, waiting-room TV screen + queue numbers + live updates, PWA/offline, sidebar dashboard, backups + tested restore, PostgreSQL row-level security (isolation is currently enforced in queries and tested).
+Phase 1 in progress (not accepted). Done: staff management (owner adds/edits/disables staff, resets passwords; everyone changes own password), configurable role permissions enforced in the API, default assistant per doctor auto-added to bookings (assistants see only their appointments), sidebar navigation, login with rate limiting, sessions, tenant isolation (tested), rooms (owner adds), patients (search, duplicate warning), booking with overlap prevention, visit statuses with role rules, audit log with details, PostgreSQL + Alembic.
+Not done in Phase 1: super-admin panel + subscriptions, setup wizard, full patient file (history, allergies, attachments), calendar day/week/month, waiting-room TV screen + queue numbers + live updates, PWA/offline, sidebar dashboard, backups + tested restore, PostgreSQL row-level security (isolation is currently enforced in queries and tested).
 
 ## Hosting (approved by Khaled 2026-12-11, $0 trial)
 - Interface: Netlify (`netlify.toml`, base `frontend`). Env var `API_URL` = Render address. `scripts/write-redirects.mjs` proxies `/api/*` to Render so cookies stay same-site.
@@ -40,4 +42,5 @@ Khaled will pay for an official domain and larger storage once the trial ends. B
 
 ## Next
 1. Test the live trial from Sudan; Khaled resets Neon password.
-2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.
+2. Continue Phase 1: setup wizard, then patient file, calendar, waiting-room screen.
+3. Live DB was seeded before assistant/accountant demo users existed: create them from the Staff screen when testing online.

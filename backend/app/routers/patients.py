@@ -6,8 +6,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.deps import audit, current_user, get_db, lock_clinic_schedule, require_role
-from app.models import OWNER, RECEPTION, DOCTOR, Appointment, Patient, User
+from app.deps import audit, current_user, get_db, lock_clinic_schedule
+from app.models import ASSISTANT, DOCTOR, Appointment, Patient, User
+from app.permissions import require_permission
 
 router = APIRouter(prefix="/api")
 
@@ -43,16 +44,18 @@ def patient_view(p: Patient) -> dict:
 
 def visible_patients(user: User):
     query = select(Patient).where(Patient.tenant_id == user.tenant_id)
-    if user.role == DOCTOR:  # doctors see only patients booked with them
+    # Doctors see only patients booked with them; assistants only patients they assist with.
+    own = {DOCTOR: Appointment.doctor_id, ASSISTANT: Appointment.assistant_id}.get(user.role)
+    if own is not None:
         query = query.where(Patient.id.in_(select(Appointment.patient_id).where(
-            Appointment.tenant_id == user.tenant_id, Appointment.doctor_id == user.id)))
+            Appointment.tenant_id == user.tenant_id, own == user.id)))
     return query
 
 
 @router.get("/patients")
 def list_patients(q: str = Query(default="", max_length=100), limit: int = Query(default=50, le=200),
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_role(user, OWNER, RECEPTION, DOCTOR)
+    require_permission(db, user, "patients.view")
     query = visible_patients(user)
     if q.strip():
         conditions = [Patient.name_key.contains(name_key(q), autoescape=True)]
@@ -64,7 +67,7 @@ def list_patients(q: str = Query(default="", max_length=100), limit: int = Query
 
 @router.post("/patients", status_code=201)
 def add_patient(data: PatientInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_role(user, OWNER, RECEPTION)
+    require_permission(db, user, "patients.create")
     lock_clinic_schedule(db, user)
     name, phone = clean_name(data.name), data.phone.strip()
     if not name:

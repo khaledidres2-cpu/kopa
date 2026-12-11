@@ -26,6 +26,8 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(150))
     timezone: Mapped[str] = mapped_column(String(64), default="Africa/Khartoum")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # JSON {role: [permission, ...]} chosen by the owner; empty means defaults (see permissions.py).
+    role_permissions: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -38,6 +40,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(512))
     role: Mapped[str] = mapped_column(String(32))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # For doctors: the assistant added automatically to their new appointments.
+    default_assistant_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class LoginSession(Base):
@@ -98,6 +102,7 @@ class Appointment(Base):
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
     room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id"))
     doctor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    assistant_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(30), default=BOOKED)

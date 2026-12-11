@@ -81,3 +81,35 @@ input:focus, select:focus, .btn:focus-visible { outline: 2px solid var(--gold); 
 .status-completed { background: #e3e8e6; color: #33413b; }
 .status-cancelled, .status-no_show { background: #fbe2df; color: #8a1c12; }
 .hint { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+
+/* App shell: sidebar on the start side (right in Arabic), content beside it. */
+.shell { display: grid; grid-template-columns: 220px 1fr; gap: 0; align-items: start; }
+.sidebar { position: sticky; top: 0; display: grid; align-content: start; gap: 4px; padding: 20px 12px; min-height: calc(100vh - 110px);
+           background: var(--surface); border-inline-end: 1px solid var(--border); }
+.who { display: grid; gap: 2px; padding: 0 8px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.nav-item { text-align: start; background: transparent; border: 0; border-radius: 10px; padding: 10px 12px;
+            font: inherit; color: var(--text); cursor: pointer; }
+.nav-item:hover { background: var(--bg); }
+.nav-item.current { background: var(--green); color: #fff; }
+.shell .page { margin: 0; max-width: 1100px; width: 100%; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; min-height: 0; display: flex; overflow-x: auto; padding: 8px; border-inline-end: 0; border-bottom: 1px solid var(--border); }
+  .who { display: none; }
+  .nav-item { white-space: nowrap; }
+}
+
+.card.narrow { max-width: 520px; }
+.success { color: var(--green); margin: 0 0 8px; }
+.dark .success { color: #7fd1ae; }
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+.table th { font-size: 13px; color: var(--muted); font-weight: 500; }
+.table select { min-width: 140px; }
+.table td.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.table td.actions form { display: flex; gap: 6px; }
+.table td.actions input { width: 170px; }
+.matrix td:not(:first-child), .matrix th:not(:first-child) { text-align: center; }
+.matrix input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); }
+tr.dimmed td { opacity: .5; }

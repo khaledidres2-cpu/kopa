@@ -24,3 +24,7 @@ services:
         sync: false
       - key: KOPA_DEMO_PASSWORD # your own password for the demo accounts
         sync: false
+      - key: KOPA_ADMIN_EMAIL   # platform admin (clinics + subscriptions), created on first start
+        sync: false
+      - key: KOPA_ADMIN_PASSWORD # 12+ characters; change it later from the admin panel
+        sync: false

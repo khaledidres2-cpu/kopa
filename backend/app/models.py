@@ -55,6 +55,15 @@ class Tenant(Base):
     # Estimated visit length, only to draw bookings on the calendar. The real visit ends
     # when the doctor presses "End session", whatever the time.
     default_visit_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    # --- Subscription (managed only by the platform admin). `active` above is the on/off switch:
+    # a suspended clinic cannot sign in. Dates never lock a clinic by themselves; they only warn.
+    plan_name: Mapped[str] = mapped_column(String(80), default="")
+    trial_ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    monthly_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    price_currency: Mapped[str] = mapped_column(String(3), default="USD")
+    admin_notes: Mapped[str] = mapped_column(Text, default="")
+    suspended_reason: Mapped[str] = mapped_column(String(300), default="")
 
 
 class User(Base):
@@ -250,3 +259,51 @@ class AttachmentBlob(Base):
     __tablename__ = "attachment_blobs"
     attachment_id: Mapped[int] = mapped_column(ForeignKey("attachments.id"), primary_key=True)
     data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+# --- Platform administration (Kopa's own team, above all clinics) -------------
+# Kept apart from clinic users: own table, own sign-in, own cookie. Admins see clinics, counts and
+# subscriptions only — there is no admin route to any patient data.
+
+class PlatformAdmin(Base):
+    __tablename__ = "platform_admins"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    full_name: Mapped[str] = mapped_column(String(150), default="")
+    password_hash: Mapped[str] = mapped_column(String(512))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AdminSession(Base):
+    __tablename__ = "admin_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("platform_admins.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AdminAudit(Base):
+    __tablename__ = "admin_audit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("platform_admins.id"), nullable=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id"), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(80))
+    details: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class SubscriptionPayment(Base):
+    """A clinic's payment to Kopa, recorded by hand (no online billing during the trial)."""
+    __tablename__ = "subscription_payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    paid_on: Mapped[date] = mapped_column(Date)
+    covers_until: Mapped[date] = mapped_column(Date)
+    method: Mapped[str] = mapped_column(String(80), default="")
+    reference: Mapped[str] = mapped_column(String(120), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    recorded_by: Mapped[int | None] = mapped_column(ForeignKey("platform_admins.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

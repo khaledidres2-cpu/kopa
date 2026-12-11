@@ -119,7 +119,7 @@ def test_new_permissions_reach_clinics_that_saved_old_settings(client, app):
     import json
     from sqlalchemy.orm import Session
     from app.models import Tenant
-    with Session(app.state.engine) as db:
+    with Session(app.state.engine, info={"bypass_tenant": True}) as db:
         t = db.get(Tenant, 1)
         t.role_permissions = json.dumps({"doctor": ["patients.view", "appointments.view", "audit.view"],
                                          "reception": ["patients.view"], "assistant": [], "accountant": []})

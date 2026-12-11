@@ -9,9 +9,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.deps import SESSION_COOKIE, audit, current_user, get_db, token_digest
+from app.deps import SESSION_COOKIE, across_clinics, audit, current_user, get_db, scope, token_digest
 from app.models import LoginAttempt, LoginSession, Tenant, User
 from app.permissions import user_permissions
+from app.subscription import subscription_state
 
 router = APIRouter(prefix="/api")
 password_hasher = PasswordHasher()
@@ -50,18 +51,26 @@ def login(data: Credentials, request: Request, response: Response, db: Session =
     if too_many_failures(db, settings, email, ip):
         raise HTTPException(429, "Too many attempts. Try again later.")
 
-    user = db.scalar(select(User).where(User.email == email))
+    with across_clinics(db):  # the email is what tells us the clinic
+        user = db.scalar(select(User).where(User.email == email))
+        clinic = db.get(Tenant, user.tenant_id) if user else None
     try:
         valid = password_hasher.verify(user.password_hash if user else _DUMMY_HASH, data.password)
     except VerificationError:
         valid = False
-    allowed = valid and user and user.active and db.get(Tenant, user.tenant_id).active
+    clinic_active = bool(valid and user and clinic.active)
+    allowed = valid and user and user.active and clinic_active
 
+    # Only someone who knows the right password learns that the clinic is suspended.
+    suspended = bool(valid and user and user.active and not clinic_active)
     db.add(LoginAttempt(email=email, ip=ip, success=bool(allowed)))
     if not allowed:
         db.commit()
+        if suspended:
+            raise HTTPException(403, {"code": "clinic_suspended"})
         raise HTTPException(401, "Invalid credentials")
 
+    scope(db, user.tenant_id)
     token = secrets.token_urlsafe(32)
     db.add(LoginSession(token_hash=token_digest(token), user_id=user.id,
                         expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.session_hours)))
@@ -90,4 +99,6 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {"email": user.email, "full_name": user.full_name, "role": user.role, "id": user.id, "room_id": user.room_id,
             "clinic": clinic.name, "timezone": clinic.timezone,
             "permissions": sorted(user_permissions(db, user)), "setup_completed": clinic.setup_completed,
-            "has_logo": clinic.logo is not None}
+            "has_logo": clinic.logo is not None,
+            # Only the owner sees the subscription reminder.
+            "subscription": subscription_state(clinic) if user.role == "owner" else None}

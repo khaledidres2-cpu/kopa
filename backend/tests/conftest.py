@@ -1,9 +1,11 @@
 """Every test runs against SQLite, and also against PostgreSQL when KOPA_TEST_PG_URL is set."""
+import importlib.util
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from app.main import create_app
@@ -14,16 +16,39 @@ PASSWORD = "test-pass"
 _HASH = password_hasher.hash(PASSWORD)
 PG_URL = os.environ.get("KOPA_TEST_PG_URL")
 BACKENDS = ["sqlite"] + (["postgres"] if PG_URL else [])
+APP_ROLE = "kopa_app_test"
+
+_spec = importlib.util.spec_from_file_location(
+    "rls_migration", Path(__file__).resolve().parents[1] / "migrations/versions/0010_row_level_security.py")
+rls_migration = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rls_migration)
+
+
+def fresh_pg_schema() -> str:
+    """Empty schema owned by a non-superuser role shaped like a hosted database's owner. Returns its URL."""
+    admin = create_engine(PG_URL)
+    with admin.begin() as conn:
+        if not conn.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": APP_ROLE}):
+            conn.execute(text(f"CREATE ROLE {APP_ROLE} LOGIN NOSUPERUSER"))
+        # Like a hosted database's default owner: may create roles and BYPASSES row-level security.
+        # The tests prove the app still enforces isolation through its restricted role.
+        conn.execute(text(f"ALTER ROLE {APP_ROLE} CREATEROLE BYPASSRLS"))
+        conn.execute(text(f"DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION {APP_ROLE}"))
+    admin.dispose()
+    return make_url(PG_URL).set(username=APP_ROLE, password=None).render_as_string(hide_password=False)
 
 
 @pytest.fixture(params=BACKENDS)
 def app(request, tmp_path):
-    url = f"sqlite:///{tmp_path}/test.db" if request.param == "sqlite" else PG_URL
+    url = f"sqlite:///{tmp_path}/test.db" if request.param == "sqlite" else fresh_pg_schema()
     application = create_app(url, secure_cookies=False, app_origin="http://localhost:5173")
-    Base.metadata.drop_all(application.state.engine)
     Base.metadata.create_all(application.state.engine)
+    if request.param == "postgres":
+        with application.state.engine.begin() as conn:
+            for statement in rls_migration.policy_statements():
+                conn.exec_driver_sql(statement)
     # Two fake clinics, each with owner, reception, two doctors and one room.
-    with Session(application.state.engine) as db:
+    with Session(application.state.engine, info={"bypass_tenant": True}) as db:
         for n in (1, 2):
             db.add(Tenant(id=n, name=f"Clinic {n}"))
             db.flush()
@@ -32,11 +57,11 @@ def app(request, tmp_path):
                                      (12, RECEPTION, "reception"), (13, DOCTOR, "doctor-b")):
                 db.add(User(id=n * 100 + uid, tenant_id=n, email=f"{label}{n}@test.invalid",
                             full_name=f"{label} {n}", password_hash=_HASH, role=role))
-        db.flush()
-        if request.param == "postgres":  # move id counters past the fixed ids used above
-            for table in ("tenants", "rooms", "users"):
-                db.execute(text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT max(id) FROM {table}))"))
         db.commit()
+    if request.param == "postgres":  # move id counters past the fixed ids used above (as the owner)
+        with application.state.engine.begin() as conn:
+            for table, top in (("tenants", 2), ("rooms", 2), ("users", 213)):
+                conn.execute(text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), {top})"))
     yield application
     application.state.engine.dispose()
 

@@ -22,6 +22,50 @@ const text = {
   phone: ['الهاتف', 'Phone'],
   addPatient: ['إضافة مريض', 'Add patient'],
   possibleDuplicate: ['يوجد مريض مشابه مسجل مسبقاً:', 'A similar patient already exists:'],
+  errClinicSuspended: ['حساب العيادة موقوف حالياً. تواصل مع إدارة كوبا.', 'This clinic account is suspended. Please contact Kopa.'],
+  subTrialEnds: ['تنتهي الفترة التجريبية للعيادة بعد {n} يوم ({date}).', "The clinic's trial ends in {n} days ({date})."],
+  subPaidEnds: ['ينتهي اشتراك العيادة بعد {n} يوم ({date}).', "The clinic's subscription ends in {n} days ({date})."],
+  subExpired: ['انتهى اشتراك العيادة في {date}. النظام يعمل كالمعتاد، يُرجى التواصل مع إدارة كوبا للتجديد.', 'The clinic subscription ended on {date}. Everything still works; please contact Kopa to renew.'],
+  adminTitle: ['إدارة كوبا', 'Kopa administration'],
+  adminSignIn: ['دخول إدارة المنصة', 'Platform admin sign-in'],
+  adminClinics: ['العيادات', 'Clinics'],
+  adminAudit: ['سجل الإدارة', 'Admin log'],
+  adminPassword: ['كلمة مرور الإدارة', 'Admin password'],
+  adminNoPatientData: ['هذه اللوحة تعرض أرقاماً عن العيادات فقط، ولا تعرض أي بيانات مرضى.', 'This panel shows numbers about clinics only — never patient data.'],
+  newClinic: ['عيادة جديدة', 'New clinic'],
+  ownerName: ['اسم المالك', 'Owner name'],
+  ownerEmail: ['بريد المالك', 'Owner email'],
+  trialDays: ['أيام التجربة', 'Trial days'],
+  planName: ['الباقة', 'Plan'],
+  monthlyPrice: ['السعر الشهري', 'Monthly price'],
+  timezoneLabel: ['المنطقة الزمنية', 'Time zone'],
+  createClinic: ['إنشاء العيادة', 'Create clinic'],
+  oneTimePassword: ['كلمة مرور مؤقتة — تظهر مرة واحدة فقط. أرسلها للمالك، وليغيّرها من «حسابي» بعد الدخول.', 'Temporary password — shown once. Send it to the owner; they should change it under "My account".'],
+  stStatus_trial: ['تجربة', 'Trial'], stStatus_active: ['مدفوع', 'Paid'], stStatus_expired: ['منتهٍ', 'Expired'], stStatus_suspended: ['موقوف', 'Suspended'],
+  colStatus: ['الحالة', 'Status'], colEnds: ['ينتهي', 'Ends'], colStaff: ['الموظفون', 'Staff'], colPatients: ['المرضى', 'Patients'],
+  colVisits30: ['زيارات ٣٠ يوماً', 'Visits (30 days)'], colStorage: ['المرفقات', 'Attachments'], colLastActivity: ['آخر نشاط', 'Last activity'],
+  daysLeft: ['باقي {n} يوم', '{n} days left'],
+  noEndDate: ['بدون تاريخ انتهاء', 'No end date'],
+  subscriptionSection: ['الاشتراك', 'Subscription'],
+  trialEndsOn: ['نهاية التجربة', 'Trial ends'],
+  paidUntil: ['مدفوع حتى', 'Paid until'],
+  adminNotes: ['ملاحظات داخلية', 'Internal notes'],
+  recordPayment: ['تسجيل دفعة', 'Record payment'],
+  amount: ['المبلغ', 'Amount'], paidOn: ['تاريخ الدفع', 'Paid on'], coversUntil: ['يغطي حتى', 'Covers until'],
+  method: ['الطريقة', 'Method'], reference: ['رقم العملية', 'Reference'],
+  paymentsHistory: ['الدفعات', 'Payments'],
+  paymentExtends: ['الدفعة تمدّد «مدفوع حتى» ولا تقصّرها أبداً.', 'A payment extends "Paid until" and never shortens it.'],
+  suspendClinic: ['إيقاف العيادة', 'Suspend clinic'],
+  activateClinic: ['إعادة تفعيل العيادة', 'Reactivate clinic'],
+  suspendReason: ['سبب الإيقاف', 'Reason'],
+  suspendWarn: ['الإيقاف يُخرج كل موظفي العيادة فوراً ويمنع دخولهم. لا يُحذف أي شيء، وإعادة التفعيل تُرجع كل شيء.', 'Suspending signs every staff member out and blocks sign-in. Nothing is deleted; reactivating restores everything.'],
+  datesOnlyWarn: ['انتهاء التاريخ لا يوقف العيادة تلقائياً؛ يظهر تذكير للمالك فقط. الإيقاف يدوي من هنا.', 'An end date never locks a clinic by itself; the owner just sees a reminder. Suspending is manual, here.'],
+  owners: ['المالكون', 'Owners'],
+  resetOwnerPassword: ['كلمة مرور مؤقتة جديدة', 'New temporary password'],
+  newPasswordMin12: ['كلمة المرور الجديدة (١٢ حرفاً على الأقل)', 'New password (12+ characters)'],
+  errEmailTaken: ['هذا البريد مستخدم من قبل.', 'This email is already in use.'],
+  errBadPeriod: ['«يغطي حتى» يجب أن يكون بعد تاريخ الدفع.', '"Covers until" must be after the payment date.'],
+  errWrongPassword: ['كلمة المرور الحالية غير صحيحة.', 'The current password is wrong.'],
   offlineTitle: ['لا يوجد اتصال بالخادم.', 'No connection to the server.'],
   offlineCopy: ['المعروض نسخة محفوظة في هذا الجهاز من الساعة {time}.', 'Showing a copy saved on this device at {time}.'],
   offlineNoCopy: ['لا توجد نسخة محفوظة لهذه الشاشة.', 'No saved copy for this screen.'],
@@ -429,7 +473,9 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
     case 0: return t('errOffline');
     case 401: return context === 'login' ? t('errLogin') : t('errGeneric');
     case 429: return t('errTooMany');
-    case 403: return context === 'login' ? t('errSiteConfig') : t('errForbidden');
+    case 403:
+      if ((error.detail as { code?: string } | null)?.code === 'clinic_suspended') return t('errClinicSuspended');
+      return context === 'login' ? t('errSiteConfig') : t('errForbidden');
     case 409: {
       const code = (error.detail as { code?: string } | null)?.code;
       const d = error.detail as { patient_name?: string; queue_number?: number | null; room?: string } | null;
@@ -438,9 +484,14 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
       if (code === 'doctor_busy') return d?.patient_name ? fill(t('errDoctorBusyWho')) : t('errDoctorBusy');
       if (code === 'step_not_allowed') return t('errStepChanged');
       if (code === 'time_taken') return t('errTimeTaken');
+      if (code === 'email_taken') return t('errEmailTaken');
       return t('errConflict');
     }
-    case 422: return (error.detail as { code?: string } | null)?.code === 'no_room' ? t('errNoRoom') : t('errInvalid');
+    case 422: {
+      const code = (error.detail as { code?: string } | null)?.code;
+      return code === 'no_room' ? t('errNoRoom') : code === 'bad_period' ? t('errBadPeriod') : t('errInvalid');
+    }
+    case 400: return (error.detail as { code?: string } | null)?.code === 'wrong_password' ? t('errWrongPassword') : t('errInvalid');
     default: return t('errGeneric');
   }
 }

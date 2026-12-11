@@ -344,3 +344,17 @@ details.section > *:not(summary) { margin-top: 10px; }
 .offline-bar .outbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .offline-bar .tag { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .btn.warn { background: #b45309; color: #fff; border-color: #b45309; }
+
+/* Platform admin panel + subscription reminder */
+.stack { display: grid; gap: 16px; }
+.ok { color: var(--green); margin: 0; }
+.btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.status-tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.sub-trial { background: #e7f0fb; color: #1d4f91; }
+.sub-active { background: #e3f3ea; color: var(--green); }
+.sub-expired { background: #fff4e5; color: #8a4b00; }
+.sub-suspended { background: #fde8e6; color: var(--danger); }
+.dark .sub-trial, .dark .sub-active, .dark .sub-expired, .dark .sub-suspended { background: rgba(255, 255, 255, .08); }
+.secret { font-size: 18px; padding: 6px 12px; border: 1px dashed var(--gold); border-radius: 8px; user-select: all; direction: ltr; }
+.sub-banner { margin: 0; padding: 8px 20px; background: #fff4e5; color: #6b3d00; font-size: 14px; }
+.dark .sub-banner { background: #3a2a10; color: #ffd9a0; }

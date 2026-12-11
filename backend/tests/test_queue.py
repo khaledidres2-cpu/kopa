@@ -58,7 +58,7 @@ def test_undo_steps(client, app):
     assert status(client, a, "completed").status_code == 200
     assert status(client, a, "reception").status_code == 200                 # undo closing the visit
     assert status(client, a, "completed").status_code == 200
-    with Session(app.state.engine) as db:                                    # 31 minutes later: too late
+    with Session(app.state.engine, info={"bypass_tenant": True}) as db:                                    # 31 minutes later: too late
         db.execute(update(Appointment).where(Appointment.id == a).values(
             status_changed_at=datetime.now(timezone.utc) - timedelta(minutes=31)))
         db.commit()

@@ -4,16 +4,14 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
-from tests.conftest import PG_URL
+from tests.conftest import PG_URL, fresh_pg_schema
 
 
 @pytest.mark.skipif(not PG_URL, reason="needs KOPA_TEST_PG_URL")
 def test_migrations_match_models():
-    engine = create_engine(PG_URL)
-    with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    url = fresh_pg_schema()  # run as an ordinary role, like the hosted database
     cfg = Config("alembic.ini")
-    cfg.attributes["url"] = PG_URL
+    cfg.attributes["url"] = url
     command.upgrade(cfg, "head")
     command.check(cfg)          # fails if models and migrations differ
     command.downgrade(cfg, "base")

@@ -14,6 +14,7 @@ import QuickSearch from './components/patient/QuickSearch';
 import CalendarPage from './components/calendar/CalendarPage';
 import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
+import AdminApp from './components/admin/AdminApp';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
 import OfflineBar from './components/OfflineBar';
@@ -58,8 +59,11 @@ export default function App() {
   const displayToken = window.location.pathname.startsWith('/display/')
     ? decodeURIComponent(window.location.pathname.slice('/display/'.length)) : null;
 
+  // Kopa's own administration lives at /admin, with its own sign-in.
+  const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+
   useEffect(() => {
-    if (displayToken) return;
+    if (displayToken || isAdmin) return;
     loadSession().catch(() => setMe(null)).finally(() => setChecked(true));
   }, []);
 
@@ -106,6 +110,23 @@ export default function App() {
   if (displayToken) {
     return <LangContext.Provider value={{ lang, t }}><DisplayScreen token={displayToken} /></LangContext.Provider>;
   }
+  if (isAdmin) {
+    return (
+      <LangContext.Provider value={{ lang, t }}>
+        <header className="topbar">
+          <strong className="brand">{t('adminTitle')}</strong>
+          <div className="row">
+            <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
+            <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
+          </div>
+        </header>
+        <AdminApp />
+      </LangContext.Provider>
+    );
+  }
+  const sub = me?.subscription;
+  const subDate = sub?.ends_on ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB',
+    { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(sub.ends_on + 'T12:00:00')) : '';
 
   return (
     <LangContext.Provider value={{ lang, t }}>
@@ -126,6 +147,12 @@ export default function App() {
       </header>
       <p className="banner">{t('previewBanner')}</p>
       {me && <OfflineBar me={me} onSent={() => setReloadKey((k) => k + 1)} />}
+      {sub?.warn && (
+        <p className="sub-banner" role="status">
+          {(sub.status === 'expired' ? t('subExpired') : sub.status === 'active' ? t('subPaidEnds') : t('subTrialEnds'))
+            .replace('{n}', String(sub.days_left ?? 0)).replace('{date}', subDate)}
+        </p>
+      )}
 
       {!checked ? null : !me ? (
         <main className="page"><LoginForm onSignedIn={async () => { await loadSession(); }} /></main>

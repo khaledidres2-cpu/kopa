@@ -1,10 +1,12 @@
 """Shared request helpers: database session, current user, role checks, audit, tenant scoping."""
 import hashlib
 import json
+import logging
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, Tenant, User, LoginSession
@@ -22,6 +24,63 @@ def as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
+# ---- Clinic isolation inside PostgreSQL (row-level security, migration 0010) ----
+# Every transaction tells PostgreSQL which clinic it works for. Policies then hide every other clinic's
+# rows, even if a query in the code forgets its tenant filter. With nothing set, no clinic rows are visible.
+# `bypass_tenant` is only for sign-in, the public TV screen lookup, the platform admin, migrations and seeding.
+
+RLS_ROLE = "kopa_app"  # created by migration 0010: a plain role, no BYPASSRLS
+log = logging.getLogger("kopa")
+
+
+def _can_use_rls_role(connection) -> bool:
+    """Checked once per server process. Without the role (e.g. before migration 0010) the app still
+    works and the policies still apply, unless the login role itself has BYPASSRLS — then we warn."""
+    engine = connection.engine
+    if not hasattr(engine, "kopa_rls_role"):
+        level = "SET" if int(connection.exec_driver_sql("SHOW server_version_num").scalar()) >= 160000 else "MEMBER"
+        engine.kopa_rls_role = bool(connection.exec_driver_sql(
+            f"SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{RLS_ROLE}') "
+            f"AND pg_has_role(current_user, '{RLS_ROLE}', '{level}')").scalar())
+        if not engine.kopa_rls_role:
+            log.warning("Row-level security role %s not usable; database-level clinic isolation may be off", RLS_ROLE)
+    return engine.kopa_rls_role
+
+
+def _apply_scope(db: Session, connection) -> None:
+    if connection.dialect.name != "postgresql":
+        return
+    if _can_use_rls_role(connection):
+        connection.exec_driver_sql(f"SET LOCAL ROLE {RLS_ROLE}")
+    tenant_id = db.info.get("tenant_id")
+    connection.exec_driver_sql(
+        "SELECT set_config('app.bypass', %s, true), set_config('app.tenant_id', %s, true)",
+        ("on" if db.info.get("bypass_tenant") else "off", str(tenant_id) if tenant_id else ""))
+
+
+@event.listens_for(Session, "after_begin")
+def _scope_new_transaction(session, transaction, connection):
+    _apply_scope(session, connection)
+
+
+def scope(db: Session, tenant_id: int | None = None, bypass: bool = False) -> None:
+    """Set which clinic this session works for (also inside an already started transaction)."""
+    db.info["tenant_id"], db.info["bypass_tenant"] = tenant_id, bypass
+    if db.in_transaction():
+        _apply_scope(db, db.connection())
+
+
+@contextmanager
+def across_clinics(db: Session):
+    """Briefly look across clinics (e.g. an email must be unique in the whole platform)."""
+    saved = (db.info.get("tenant_id"), db.info.get("bypass_tenant", False))
+    scope(db, saved[0], bypass=True)
+    try:
+        yield
+    finally:
+        scope(db, *saved)
+
+
 def get_db(request: Request):
     with Session(request.app.state.engine) as session:
         yield session
@@ -29,12 +88,15 @@ def get_db(request: Request):
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = request.cookies.get(SESSION_COOKIE)
-    record = db.get(LoginSession, token_digest(token)) if token else None
+    with across_clinics(db):  # the session row and user are found before we know the clinic
+        record = db.get(LoginSession, token_digest(token)) if token else None
+        user = db.get(User, record.user_id) if record else None
+        clinic = db.get(Tenant, user.tenant_id) if user else None
     if not record or as_utc(record.expires_at) <= datetime.now(timezone.utc):
         raise HTTPException(401, "Authentication required")
-    user = db.get(User, record.user_id)
-    if not user or not user.active or not db.get(Tenant, user.tenant_id).active:
+    if not user or not user.active or not clinic.active:
         raise HTTPException(403, "Account unavailable")
+    scope(db, user.tenant_id)
     return user
 
 

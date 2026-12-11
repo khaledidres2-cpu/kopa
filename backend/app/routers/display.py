@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.deps import as_utc, audit, current_user, get_db, require_role, token_digest
+from app.deps import as_utc, audit, current_user, get_db, require_role, token_digest, across_clinics, scope
 from app.models import (AT_RECEPTION, CALLED, COMPLETED, OWNER, WAITING, WITH_DOCTOR, Appointment, Patient,
                         Room, Tenant, User)
 
@@ -69,9 +69,11 @@ def revoke_display_link(user: User = Depends(current_user), db: Session = Depend
 def clinic_for_token(db: Session, token: str) -> Tenant:
     if not token or len(token) > 100:
         raise HTTPException(404, "Not found")
-    clinic = db.scalar(select(Tenant).where(Tenant.display_token_hash == token_digest(token)))
+    with across_clinics(db):  # the secret link is what tells us the clinic
+        clinic = db.scalar(select(Tenant).where(Tenant.display_token_hash == token_digest(token)))
     if not clinic or not clinic.active:
         raise HTTPException(404, "Not found")
+    scope(db, clinic.id)
     return clinic
 
 

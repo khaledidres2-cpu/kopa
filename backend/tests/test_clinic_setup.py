@@ -145,7 +145,7 @@ def test_doctor_shares_history_and_rules(client):
 def test_transfer_methods_can_require_notice_and_number(client, app):
     from sqlalchemy.orm import Session
     from app.routers.clinic import create_default_payment_methods
-    with Session(app.state.engine) as db:
+    with Session(app.state.engine, info={"bypass_tenant": True}) as db:
         create_default_payment_methods(db, 1)
         db.commit()
     client.login_as("owner")

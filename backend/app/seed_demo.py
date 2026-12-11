@@ -14,7 +14,7 @@ DEMO_PASSWORD = "DemoOnly123!"  # local default; online, set KOPA_DEMO_PASSWORD
 def seed_demo(engine) -> None:
     if os.environ.get("KOPA_DEMO") != "1":
         raise RuntimeError("Demo data can only be loaded with KOPA_DEMO=1")
-    with Session(engine) as db:
+    with Session(engine, info={"bypass_tenant": True}) as db:
         if db.scalar(select(Tenant)):
             return  # never touch a database that already has clinics
         pw = password_hasher.hash(os.environ.get("KOPA_DEMO_PASSWORD") or DEMO_PASSWORD)

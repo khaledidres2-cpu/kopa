@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.deps import audit, current_user, get_db, get_in_tenant, require_role
+from app.deps import across_clinics, audit, current_user, get_db, get_in_tenant, require_role
 from app.models import ALL_ROLES, ASSISTANT, DOCTOR, OWNER, LoginSession, Room, Tenant, User
 from app.permissions import CATALOG, CONFIGURABLE_ROLES, clinic_permissions, save_clinic_permissions
 from app.routers.auth import password_hasher
@@ -78,7 +78,9 @@ def add_user(data: NewUser, user: User = Depends(current_user), db: Session = De
     email = data.email.strip().lower()
     if "@" not in email:
         raise HTTPException(422, "Invalid email")
-    if db.scalar(select(User.id).where(User.email == email)):
+    with across_clinics(db):  # an email is unique across all clinics
+        taken = db.scalar(select(User.id).where(User.email == email))
+    if taken:
         raise HTTPException(409, "Email already used")
     if data.default_assistant_id:
         if data.role != DOCTOR:

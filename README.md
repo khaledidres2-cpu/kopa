@@ -56,3 +56,8 @@ python -m uvicorn app.main:app
 ## النشر المجاني للتجربة
 الواجهة على Netlify، والخادم على Render (مجاني، ينام بعد 15 دقيقة بلا استخدام، وأول فتح بعدها يأخذ حوالي دقيقة)، وقاعدة البيانات على Neon.
 الملفات جاهزة: `netlify.toml` و`render.yaml` و`backend/start.sh`. الخطوات اليدوية موجودة في المحادثة وفي CLAUDE.md.
+
+## Platform admin, isolation and backups
+- `/admin` — Kopa's own panel (clinics, owners, subscriptions). First admin from `KOPA_ADMIN_EMAIL` / `KOPA_ADMIN_PASSWORD`.
+- PostgreSQL row-level security keeps clinics apart inside the database (migration 0010).
+- Daily encrypted backup with a real restore test: `.github/workflows/backup.yml` (secrets `BACKUP_DATABASE_URL`, `BACKUP_PASSPHRASE`). Restore: `scripts/restore_backup.sh`.

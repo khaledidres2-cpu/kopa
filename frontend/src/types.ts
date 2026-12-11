@@ -7,6 +7,18 @@ export type Permission =
 export type Me = {
   email: string; full_name: string; role: Role; clinic: string; timezone: string; permissions: Permission[];
   setup_completed: boolean; has_logo: boolean; id: number; room_id: number | null;
+  subscription: Subscription | null; // owner only
+};
+export type Subscription = { status: 'trial' | 'active' | 'expired' | 'suspended'; ends_on: string | null; days_left: number | null; warn: boolean };
+export type AdminClinic = {
+  id: number; name: string; timezone: string; active: boolean; created_at: string; setup_completed: boolean;
+  plan_name: string; trial_ends_on: string | null; paid_until: string | null; monthly_price: string | null;
+  price_currency: string; admin_notes: string; suspended_reason: string; subscription: Subscription;
+  staff: number; patients: number; visits_30d: number; storage_bytes: number; last_activity: string | null;
+};
+export type AdminClinicDetail = AdminClinic & {
+  owners: { id: number; email: string; full_name: string; active: boolean }[];
+  payments: { id: number; amount: string; currency: string; paid_on: string; covers_until: string; method: string; reference: string; note: string }[];
 };
 export type StaffUser = {
   id: number; email: string; full_name: string; role: Role; active: boolean; default_assistant_id: number | null;

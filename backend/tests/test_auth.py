@@ -39,8 +39,9 @@ def test_cross_site_write_rejected(client):
 
 def test_suspended_clinic_cannot_sign_in(client, app):
     client.login_as("owner")
-    with Session(app.state.engine) as db:
+    with Session(app.state.engine, info={"bypass_tenant": True}) as db:
         db.execute(update(Tenant).where(Tenant.id == 1).values(active=False))
         db.commit()
     assert client.get("/api/me").status_code == 403  # existing session stops working
-    assert client.post("/api/login", json={"email": "owner1@test.invalid", "password": "test-pass"}).status_code == 401
+    r = client.post("/api/login", json={"email": "owner1@test.invalid", "password": "test-pass"})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "clinic_suspended"

@@ -15,7 +15,7 @@ def visit(client, name, day="2027-07-01", start="09:00"):
 
 
 def make_old(app, *ids, days=1):
-    with Session(app.state.engine) as db:
+    with Session(app.state.engine, info={"bypass_tenant": True}) as db:
         db.execute(update(Appointment).where(Appointment.id.in_(ids)).values(
             status_changed_at=datetime.now(timezone.utc) - timedelta(days=days)))
         db.commit()

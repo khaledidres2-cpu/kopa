@@ -16,7 +16,7 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 | 8 | Consents signed on screen + documents | done |
 | 9 | Doctor workspace | done |
 | 10 | KOPA Smart Engine (rules) + clinical reports + worklist | done |
-| 11 | Offline for suitable parts; backup coverage of new tables/attachments | |
+| 11 | Final review: offline + backup coverage, full regression | done |
 
 ## Unit 1 notes
 - Table `tooth_findings` (migration 0011, with clinic isolation policy); `patients.dentition`; `attachments.teeth`.
@@ -108,3 +108,10 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - GET /patients/{id}/brief: alerts + next plan items + open tasks + lab orders + last notes + last prescription + last perio + open root canals. Doctor home: workspace under the patient in the chair (fetched once per patient, not polled) with one-click buttons to chart/note/prescription/perio/endo/consents/lab. Patient file shows the alerts strip under the allergy banner; "open" jumps to the tab.
 - Reports page (sidebar): follow-up worklist (patients with plans/tasks/open endo/visits in 7 days, capped 300, filter by level) and clinical report for a period (visits, patients seen, new patients, no-show %, procedures, top procedures/diagnoses/drugs, plan acceptance, consents, perio, endo, lab, per-doctor table; print). New permission reports.view (doctors by default, own numbers only); owner sees all.
 - Tests: test_insights + permissions/RLS on SQLite + PostgreSQL. Browser: doctor calls + starts session → workspace with 6 alerts and plan steps, tab jumps, patient-file alerts, worklist, own-only report, owner report.
+
+## Unit 11 — Phase 2 final review — done 2026-12-12
+- Full regression: 183 tests passed on SQLite + PostgreSQL 16 (non-superuser BYPASSRLS role, clinic isolation enforced). All four Phase 2 browser runs (lab, perio/endo, timeline/consents, doctor workspace/reports) re-run against PostgreSQL through start.sh (the live path): no page errors.
+- Backup: backup_and_verify.sh run on a PostgreSQL database filled with Phase 2 data → encrypted file, restored into a scratch database, all 32 tables' row counts identical, `alembic check` clean. The table list is read from the database, so new tables are always covered; attachments (incl. lab scans) live in attachment_blobs, inside the backup.
+- Upgrade path: Phase 1 restore point (3c17f1c, migration 0010) with data → current head 0019: OK, `alembic check` clean.
+- Offline coverage of Phase 2: new lab orders and clinical notes queue in the outbox (device key → never doubled); perio charting, root canal records, prescriptions and treatment-plan drafts keep a device copy and send when back. Need a connection (by design): signing consents, approving/closing records, lab status moves, reports.
+- Phase 2 = units 1-11 done; waiting for Khaled's acceptance. No Phase 3 work without approval.

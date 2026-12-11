@@ -70,7 +70,7 @@ function OutboxRow({ item, items }: { item: OutboxItem; items: OutboxItem[] }) {
   return (
     <li>
       <div className="row start">
-        <span className="tag">{t(item.kind === 'patient' ? 'outboxPatient' : item.kind === 'lab_order' ? 'outboxLab' : 'outboxAppointment')}</span>
+        <span className="tag">{t(item.kind === 'patient' ? 'outboxPatient' : item.kind === 'lab_order' ? 'outboxLab' : item.kind === 'note' ? 'outboxNote' : 'outboxAppointment')}</span>
         <strong>{item.label}</strong>
         <span className="muted small">
           {item.state === 'pending' && (waitsForPatient ? t('outboxAfterPatient') : t('outboxPending'))}

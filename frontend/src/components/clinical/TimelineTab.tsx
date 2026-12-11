@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../../api';
+import { api, ApiError } from '../../api';
+import { queue } from '../../lib/offline';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
 import type { Me } from '../../types';
 
@@ -39,10 +40,15 @@ export default function TimelineTab({ me, patient }: { me: Me; patient: { id: nu
 
   async function addNote() {
     if (!body.trim()) return;
+    const note = { patient_id: patient.id, body, tooth: tooth ? Number(tooth) : null, client_key: `${me.id}-${Date.now()}` };
     try {
-      await api(`patients/${patient.id}/notes`, { body, tooth: tooth ? Number(tooth) : null, client_key: `${me.id}-${Date.now()}` });
+      await api(`patients/${patient.id}/notes`, note);
       setBody(''); setTooth(''); await load();
-    } catch (e) { setError(errorMessage(t, e)); }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 0) { // no connection: kept on this device, sent once back (same key → never doubled)
+        queue({ kind: 'note', label: `${patient.name} · ${body.slice(0, 40)}`, body: note }); setBody(''); setTooth('');
+      } else setError(errorMessage(t, e));
+    }
   }
 
   const shown = useMemo(() => (events ?? []).filter((e) => !show.size || show.has(e.kind)), [events, show]);

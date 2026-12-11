@@ -1,6 +1,6 @@
 # Phase 2 — progress (short log)
 
-Restore point before Phase 2: git tag `phase1-accepted`.
+Restore point before Phase 2: commit `3c17f1c` (Phase 1 as accepted + Khaled’s backup edit). Tag `phase1-accepted` exists locally; pushing tags is refused by this environment.
 Documents/PDF: printed from the browser (“Print → Save as PDF”): $0, no server load, correct Arabic shaping.
 E-signatures: recorded in-app; NOT presented as legally certified until Khaled confirms local legal requirements.
 

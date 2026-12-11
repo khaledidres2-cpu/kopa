@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
 import {
@@ -7,7 +7,9 @@ import {
 } from '../../lib/dental';
 import { clearDraft, loadDraft, saveDraft } from '../../lib/drafts';
 import type { Me } from '../../types';
-import ToothChart, { useToothSelection, type Mark } from './ToothChart';
+import { Modal } from '../calendar/Dialogs';
+import type { LibraryItem } from '../library/libraryMeta';
+import ToothChart, { ChartDefs, ChartViewport, ToothSvg, useToothSelection, type Jaw, type Mark } from './ToothChart';
 
 export type Finding = {
   id: number; tooth: number; part: string; surfaces: string; code: string; status: Status; note: string;
@@ -46,6 +48,16 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [jaw, setJaw] = useState<Jaw>('both');
+  const [zoom, setZoom] = useState(1);
+  const [layers, setLayers] = useState<Record<Status, boolean>>({ diagnosed: true, planned: true, completed: true, existing: true });
+  const [isolate, setIsolate] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [paletteTab, setPaletteTab] = useState<'diagnosis' | 'procedure' | 'codes'>('diagnosis');
+  const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const [picked, setPicked] = useState<LibraryItem | null>(null);
+  const [planChoice, setPlanChoice] = useState<{ id: number; title: string }[] | null>(null);
+  const workspace = useRef<HTMLDivElement>(null);
 
   const fmt = useMemo(() => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB',
     { timeZone: me.timezone, dateStyle: 'medium' }), [lang, me.timezone]);
@@ -183,31 +195,110 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
     catch (e) { setError(errorMessage(t, e)); }
   }
 
+  // libraries: diagnoses and procedures that have a chart symbol (favourites and most used first)
+  useEffect(() => {
+    if (!canEdit) return;
+    api<{ items: LibraryItem[] }>('library/all').then((d) => setLibrary(d.items.filter((i) => i.active && (i.kind === 'diagnosis' || i.kind === 'procedure') && i.data.chart_code)
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || b.usage_count - a.usage_count || a.name.localeCompare(b.name, 'ar')))).catch(() => {});
+  }, [canEdit]);
+
+  function pickLibrary(item: LibraryItem) {
+    const c = String(item.data.chart_code);
+    setPicked(item);
+    setCode(c);
+    const allowed = allowedStatuses(c);
+    const wanted: Status = item.kind === 'diagnosis' ? 'diagnosed' : 'planned';
+    setStatus(allowed.includes(wanted) ? wanted : allowed[0]);
+    setNote(item.name);
+  }
+
+  async function addToPlan(planId: number | 'new') {
+    if (!picked || picked.kind !== 'procedure') return;
+    if (selection.size === 0) { setError(t('chartSelectFirst')); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const id = planId === 'new'
+        ? (await api<{ id: number }>(`patients/${patientId}/plans`, { title: `${t('planFromChart')} — ${fmt.format(new Date())}` })).id
+        : planId;
+      const surfaces = Object.fromEntries([...selection].map(([tooth, sel]) => [String(tooth), normalizeSurfaces(sel.surfaces)]));
+      await api(`plans/${id}/items`, { procedure_id: picked.id, teeth: [...selection.keys()], surfaces });
+      setMessage(t('addedToPlan')); setSelection(new Map()); setPlanChoice(null);
+    } catch (e) {
+      const d = e instanceof ApiError ? (e.detail as { code?: string; teeth?: number[] } | null) : null;
+      setError(d?.code === 'surfaces_needed' ? t('chartNeedSurfaces').replace('{teeth}', (d.teeth ?? []).join('، ')) : errorMessage(t, e));
+    } finally { setBusy(false); }
+  }
+  async function openPlanChoice() {
+    if (selection.size === 0) { setError(t('chartSelectFirst')); return; }
+    const data = await api<{ plans: { id: number; title: string; status: string }[] }>(`patients/${patientId}/plans`).catch(() => ({ plans: [] }));
+    setPlanChoice(data.plans.filter((p) => p.status === 'proposed' || p.status === 'accepted'));
+  }
+
+  function toggleFullscreen() {
+    const el = workspace.current;
+    if (!el) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else el.requestFullscreen?.().catch(() => {});
+  }
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+
   if (!chart) return error ? <p role="alert" className="alert">{error}</p> : <p className="muted">…</p>;
 
   const pendingCount = ops.length;
   const activeList = chart.findings.filter(isActive).sort((a, b) => a.tooth - b.tooth || a.id - b.id);
+  const shownMarks = marks.filter((m) => layers[m.status]);
+  const describe = (tooth: number) => marks.filter((m) => m.tooth === tooth)
+    .map((m) => `${codeLabel(m.code)}${m.surfaces ? ` (${m.surfaces})` : ''} — ${t(`fs_${m.status}` as TextKey)}${m.pending ? ` · ${t('chartPending')}` : ''}`).join(' · ');
+
+  // comparison: what changed between the chosen date and now
+  const signature = (list: { tooth: number; code: string; status: string; surfaces: string }[], tooth: number) =>
+    list.filter((m) => m.tooth === tooth).map((m) => `${m.code}${m.status}${m.surfaces}`).sort().join('|');
+  const beforeMarks = compare ? compare.findings.filter(isActive) : [];
+  const nowMarks = chart.findings.filter(isActive);
+  const changedTeeth = new Set(compare ? [...new Set([...beforeMarks, ...nowMarks].map((m) => m.tooth))]
+    .filter((tooth) => signature(beforeMarks, tooth) !== signature(nowMarks, tooth)) : []);
+  const since = compare ? new Date(`${compareDate}T23:59:59`).getTime() : 0;
+  const after = (d: string | null) => !!d && new Date(d).getTime() > since;
+  const events = compare ? chart.findings.flatMap((f) => [
+    after(f.recorded_at) && { f, what: 'evAdded', at: f.recorded_at, by: f.recorded_by },
+    after(f.completed_at) && f.status === 'completed' && f.completed_at !== f.recorded_at && { f, what: 'evCompleted', at: f.completed_at!, by: f.completed_by },
+    after(f.resolved_at) && { f, what: 'evResolved', at: f.resolved_at!, by: null },
+    after(f.removed_at) && { f, what: 'evRemoved', at: f.removed_at!, by: f.removed_by },
+  ].filter(Boolean) as { f: Finding; what: TextKey; at: string; by: number | null }[]).sort((a, b) => (a.at > b.at ? -1 : 1)) : [];
+
   const legend = (
     <div className="chart-legend">
       {(['diagnosed', 'planned', 'completed', 'existing'] as Status[]).map((s) => (
-        <span key={s}><i style={{ background: STATUS_COLOR[s] }} />{t(`fs_${s}` as TextKey)}</span>
+        <label key={s} className={`legend-item ${layers[s] ? '' : 'off'}`}>
+          <input type="checkbox" className="no-print" checked={layers[s]} onChange={(e) => setLayers({ ...layers, [s]: e.target.checked })} />
+          <svg width="16" height="12" aria-hidden="true"><ChartDefs id="legend" /><rect width="16" height="12" rx="2" fill={`url(#legend-st-${s})`} stroke={STATUS_COLOR[s]} strokeDasharray={s === 'planned' ? '3 2' : s === 'existing' ? '1 2' : undefined} /></svg>
+          {t(`fs_${s}` as TextKey)}
+        </label>
       ))}
-      <span><i className="pending-swatch" />{t('chartPending')}</span>
+      <span className="legend-item"><i className="pending-swatch" />{t('chartPending')}</span>
     </div>
+  );
+  const iconBtn = (label: TextKey, onClick: () => void, glyph: string, opts: { pressed?: boolean; disabled?: boolean } = {}) => (
+    <button type="button" className={`tool ${opts.pressed ? 'on' : ''}`} title={t(label)} aria-label={t(label)} aria-pressed={opts.pressed}
+      disabled={opts.disabled} onClick={onClick}><span aria-hidden="true">{glyph}</span></button>
   );
 
   return (
-    <div className="dental-chart print-scope">
+    <div className={`chart-workspace print-scope ${fullscreen ? 'is-fullscreen' : ''}`} ref={workspace}>
       <div className="print-only print-header">
         {me.has_logo && <img src="/api/clinic/logo" alt="" />}
-        <div><strong>{me.clinic}</strong><div>{t('chartTitle')} — {patientName}</div><div className="num">{fmt.format(new Date())}</div></div>
+        <div><strong>{me.clinic}</strong><div>{compare ? t('compareTitle') : t('chartTitle')} — {patientName}</div><div className="num">{fmt.format(new Date())}</div></div>
       </div>
 
       {restored && pendingCount > 0 && (
         <p className="warning no-print">{t('chartDraftRestored')} <button className="btn small ghost" onClick={discard}>{t('chartDiscard')}</button></p>
       )}
 
-      <div className="chart-toolbar no-print">
+      <div className="chart-toolbar no-print" role="toolbar" aria-label={t('chartTools')}>
         <div className="segmented" role="radiogroup" aria-label={t('dentition')}>
           {(['permanent', 'mixed', 'primary'] as Dentition[]).map((d) => (
             <button key={d} role="radio" aria-checked={dentition === d} className={dentition === d ? 'on' : ''}
@@ -216,92 +307,169 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
             </button>
           ))}
         </div>
-        <div className="row start">
-          <button className="btn small ghost" onClick={() => selectRow('upper')}>{t('selUpper')}</button>
-          <button className="btn small ghost" onClick={() => selectRow('lower')}>{t('selLower')}</button>
-          <button className="btn small ghost" onClick={() => selectRow('all')}>{t('selAll')}</button>
-          {selection.size > 0 && <button className="btn small ghost" onClick={() => setSelection(new Map())}>{t('selClear')} ({selection.size})</button>}
+        <div className="segmented" role="radiogroup" aria-label={t('jawView')}>
+          {(['both', 'upper', 'lower'] as Jaw[]).map((j) => (
+            <button key={j} role="radio" aria-checked={jaw === j} className={jaw === j ? 'on' : ''} onClick={() => setJaw(j)}>{t(`jaw_${j}` as TextKey)}</button>
+          ))}
         </div>
-        <div className="row start">
-          <label className="inline-label">{t('compareWith')}
+        <div className="tool-group">
+          {iconBtn('selUpper', () => selectRow('upper'), '⌃')}
+          {iconBtn('selLower', () => selectRow('lower'), '⌄')}
+          {iconBtn('selAll', () => selectRow('all'), '▦')}
+          {selection.size > 0 && iconBtn('selClear', () => setSelection(new Map()), '✕')}
+        </div>
+        <div className="tool-group">
+          {iconBtn('zoomOut', () => setZoom(Math.max(1, Math.round((zoom - 0.25) * 100) / 100)), '−', { disabled: zoom <= 1 })}
+          <span className="num small zoom-level">{Math.round(zoom * 100)}%</span>
+          {iconBtn('zoomIn', () => setZoom(Math.min(4, zoom + 0.25)), '+', { disabled: zoom >= 4 })}
+          {iconBtn('zoomReset', () => setZoom(1), '⟲', { disabled: zoom === 1 })}
+          {iconBtn('isolateTooth', () => setIsolate(true), '◎', { disabled: focus === null })}
+          {iconBtn(fullscreen ? 'exitFullscreen' : 'fullscreen', toggleFullscreen, fullscreen ? '⤡' : '⤢', { pressed: fullscreen })}
+        </div>
+        <div className="tool-group">
+          <label className="inline-label small">{t('compareWith')}
             <input type="date" value={compareDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => loadCompare(e.target.value)} />
           </label>
-          <button className="btn small" onClick={() => window.print()}>{t('print')}</button>
+          {canEdit && iconBtn('undo', undo, '↶', { disabled: !history.length })}
+          {canEdit && iconBtn('redo', redo, '↷', { disabled: !undone.length })}
+          {iconBtn('print', () => window.print(), '⎙')}
         </div>
       </div>
-
-      {compare ? (
-        <div className="chart-compare">
-          <figure><figcaption>{t('chartBefore')} — <span className="num">{fmt.format(new Date(compareDate + 'T12:00:00'))}</span></figcaption>
-            <ToothChart id="before" dentition={compare.dentition} label={t('chartBefore')} toothLabel={toothName}
-              marks={compare.findings.filter(isActive).map((f) => ({ key: `b${f.id}`, tooth: f.tooth, code: f.code, surfaces: f.surfaces, status: f.status }))} />
-          </figure>
-          <figure><figcaption>{t('chartNow')}</figcaption>
-            <ToothChart id="now" dentition={dentition} marks={marks} label={t('chartNow')} toothLabel={toothName} />
-          </figure>
-        </div>
-      ) : (
-        <ToothChart id="main" dentition={dentition} marks={marks} selection={selection} label={t('chartTitle')}
-          toothLabel={toothName} onTooth={onTooth} onSurface={onSurface} />
-      )}
-      {legend}
-      <p className="muted small no-print">{t('chartHowTo')}</p>
 
       {message && <p role="status" className="ok no-print">{message}</p>}
       {error && <p role="alert" className="alert no-print">{error}</p>}
 
-      {canEdit && !compare && (
-        <div className="card chart-palette no-print">
-          <div className="code-grid" role="radiogroup" aria-label={t('chartWhat')}>
-            {CODE_ORDER.map((c) => (
-              <button key={c} role="radio" aria-checked={code === c} className={`code-btn ${code === c ? 'on' : ''}`} onClick={() => pick(c)}>
-                {codeLabel(c)}
-              </button>
-            ))}
-          </div>
-          <div className="row start">
-            <div className="segmented" role="radiogroup" aria-label={t('colStatus')}>
-              {allowedStatuses(code).map((s) => (
-                <button key={s} role="radio" aria-checked={status === s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>
-                  <i className="dot" style={{ background: STATUS_COLOR[s] }} />{t(`fs_${s}` as TextKey)}
-                </button>
-              ))}
+      <div className={`ws-grid ${compare ? 'comparing' : ''}`}>
+        <div className="ws-main">
+          {compare ? (
+            <div className="chart-compare">
+              <figure><figcaption>{t('chartBefore')} — <span className="num">{fmt.format(new Date(compareDate + 'T12:00:00'))}</span></figcaption>
+                <ToothChart id="before" dentition={compare.dentition} jaw={jaw} label={t('chartBefore')} toothLabel={toothName} changed={changedTeeth}
+                  marks={beforeMarks.filter((f) => layers[f.status]).map((f) => ({ key: `b${f.id}`, tooth: f.tooth, code: f.code, surfaces: f.surfaces, status: f.status }))} />
+              </figure>
+              <figure><figcaption>{t('chartNow')} <span className="muted small">({t('changedTeeth').replace('{n}', String(changedTeeth.size))})</span></figcaption>
+                <ToothChart id="now" dentition={dentition} jaw={jaw} marks={shownMarks} label={t('chartNow')} toothLabel={toothName} describe={describe} changed={changedTeeth} />
+              </figure>
             </div>
-            <input className="grow" placeholder={t('chartNote')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn primary" onClick={apply}>{t('chartAdd')}{selection.size > 0 ? ` (${selection.size})` : ''}</button>
-          </div>
-          <div className="row start">
-            <button className="btn small ghost" disabled={!history.length} onClick={undo} title="Ctrl+Z">↶ {t('undo')}</button>
-            <button className="btn small ghost" disabled={!undone.length} onClick={redo} title="Ctrl+Y">↷ {t('redo')}</button>
-            <span className="muted small">{pendingCount ? t('chartPendingCount').replace('{n}', String(pendingCount)) : t('chartNothingPending')}</span>
-            <span className="grow" />
-            {pendingCount > 0 && <button className="btn small ghost" onClick={discard}>{t('chartDiscard')}</button>}
-            <button className="btn primary" disabled={!pendingCount || busy} onClick={approve} title="Ctrl+Enter">{t('chartApprove')}</button>
-          </div>
+          ) : (
+            <ChartViewport zoom={zoom} setZoom={setZoom}>
+              <ToothChart id="main" dentition={dentition} jaw={jaw} marks={shownMarks} selection={selection} label={t('chartTitle')}
+                toothLabel={toothName} describe={describe} onTooth={onTooth} onSurface={onSurface} />
+            </ChartViewport>
+          )}
+          {legend}
+          <p className="muted small no-print">{compare ? t('compareHelp') : t('chartHowTo')} {t('chartIllustration')}</p>
+
+          {compare && (
+            <section className="changes">
+              <h4>{t('changesSince').replace('{date}', fmt.format(new Date(compareDate + 'T12:00:00')))}</h4>
+              {events.length === 0 ? <p className="muted small">{t('noChanges')}</p> : (
+                <table className="table findings-table">
+                  <tbody>{events.map((ev, n) => (
+                    <tr key={n}><td className="num">{ev.f.tooth}</td><td>{codeLabel(ev.f.code)}{ev.f.surfaces && <span className="muted num"> {ev.f.surfaces}</span>}</td>
+                      <td><span className={`ev ev-${ev.what}`}>{t(ev.what)}</span>{ev.what === 'evRemoved' && ev.f.removed_reason && <span className="muted small">: {ev.f.removed_reason}</span>}</td>
+                      <td className="num">{fmt.format(new Date(ev.at))}</td><td className="muted small">{ev.by ? chart.staff[String(ev.by)] ?? '' : ''}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </section>
+          )}
+
+          {!compare && (
+            <table className="table findings-table">
+              <thead><tr><th>{t('tooth')}</th><th>{t('chartWhat')}</th><th>{t('surfacesLabel')}</th><th>{t('colStatus')}</th><th>{t('notesLabel')}</th><th>{t('date')}</th></tr></thead>
+              <tbody>
+                {activeList.map((f) => (
+                  <tr key={f.id} className={focus === f.tooth ? 'selected' : ''} onClick={() => setFocus(f.tooth)}>
+                    <td className="num">{f.tooth}</td><td>{codeLabel(f.code)}</td><td className="num">{f.surfaces}</td>
+                    <td><span className="status-dot" style={{ background: STATUS_COLOR[f.status] }} />{t(`fs_${f.status}` as TextKey)}</td>
+                    <td>{f.note}</td><td className="num">{fmt.format(new Date(f.completed_at ?? f.recorded_at))}</td>
+                  </tr>
+                ))}
+                {activeList.length === 0 && <tr><td colSpan={6} className="muted">{t('chartEmpty')}</td></tr>}
+              </tbody>
+            </table>
+          )}
         </div>
-      )}
 
-      {focus !== null && !compare && (
-        <ToothDetails patientId={patientId} tooth={focus} name={toothName(focus)} chart={chart} ops={ops} canEdit={canEdit} fmt={fmt} codeLabel={codeLabel}
-          onComplete={(id) => change([...ops, { kind: 'complete', id }])}
-          onRemove={(id, reason) => change([...ops, { kind: 'remove', id, reason }])}
-          onDropOp={(op) => change(ops.filter((o) => o !== op))}
-          onClose={() => setFocus(null)} />
-      )}
+        {!compare && (
+          <aside className="ws-side no-print">
+            {canEdit && (
+              <div className="card chart-palette">
+                <div className="segmented small-seg" role="tablist">
+                  {(['diagnosis', 'procedure', 'codes'] as const).map((tab) => (
+                    <button key={tab} role="tab" aria-selected={paletteTab === tab} className={paletteTab === tab ? 'on' : ''} onClick={() => setPaletteTab(tab)}>
+                      {t(tab === 'codes' ? 'chartSymbols' : `lib_${tab}` as TextKey)}
+                    </button>
+                  ))}
+                </div>
+                {paletteTab === 'codes' ? (
+                  <div className="code-grid" role="radiogroup" aria-label={t('chartWhat')}>
+                    {CODE_ORDER.map((c) => (
+                      <button key={c} role="radio" aria-checked={code === c && !picked} className={`code-btn ${code === c && !picked ? 'on' : ''}`}
+                        onClick={() => { setPicked(null); pick(c); }}>{codeLabel(c)}</button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="code-grid lib-picks">
+                    {library.filter((i) => i.kind === paletteTab).slice(0, 24).map((i) => (
+                      <button key={i.id} className={`code-btn ${picked?.id === i.id ? 'on' : ''}`} onClick={() => pickLibrary(i)} title={codeLabel(String(i.data.chart_code))}>
+                        {i.favorite && <span className="star on">★</span>}{i.name}
+                      </button>
+                    ))}
+                    {library.filter((i) => i.kind === paletteTab).length === 0 && <p className="muted small">{t('noLibraryForChart')}</p>}
+                  </div>
+                )}
+                <div className="segmented" role="radiogroup" aria-label={t('colStatus')}>
+                  {allowedStatuses(code).map((s) => (
+                    <button key={s} role="radio" aria-checked={status === s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>
+                      <i className="dot" style={{ background: STATUS_COLOR[s] }} />{t(`fs_${s}` as TextKey)}
+                    </button>
+                  ))}
+                </div>
+                <input placeholder={t('chartNote')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+                <div className="row start">
+                  <button className="btn primary grow" onClick={apply}>{t('chartAdd')}{selection.size > 0 ? ` (${selection.size})` : ''}</button>
+                  {picked?.kind === 'procedure' && <button className="btn" disabled={busy} onClick={openPlanChoice}>{t('addToPlanShort')}</button>}
+                </div>
+                {planChoice && (
+                  <div className="plan-choice">
+                    <p className="small">{t('choosePlan')}</p>
+                    {planChoice.map((p) => <button key={p.id} className="btn small" disabled={busy} onClick={() => addToPlan(p.id)}>{p.title}</button>)}
+                    <button className="btn small primary" disabled={busy} onClick={() => addToPlan('new')}>+ {t('newPlan')}</button>
+                    <button className="btn small ghost" onClick={() => setPlanChoice(null)}>{t('cancel')}</button>
+                  </div>
+                )}
+                <div className="row start approve-row">
+                  <span className="muted small grow">{pendingCount ? t('chartPendingCount').replace('{n}', String(pendingCount)) : t('chartNothingPending')}</span>
+                  {pendingCount > 0 && <button className="btn small ghost" onClick={discard}>{t('chartDiscard')}</button>}
+                  <button className="btn primary" disabled={!pendingCount || busy} onClick={approve} title="Ctrl+Enter">{t('chartApprove')}</button>
+                </div>
+              </div>
+            )}
+            {focus !== null ? (
+              <ToothDetails patientId={patientId} tooth={focus} name={toothName(focus)} chart={chart} ops={ops} canEdit={canEdit} fmt={fmt} codeLabel={codeLabel}
+                onComplete={(id) => change([...ops, { kind: 'complete', id }])}
+                onRemove={(id, reason) => change([...ops, { kind: 'remove', id, reason }])}
+                onDropOp={(op) => change(ops.filter((o) => o !== op))}
+                onClose={() => setFocus(null)} />
+            ) : <p className="muted small card">{t('pickToothHint')}</p>}
+          </aside>
+        )}
+      </div>
 
-      <table className="table findings-table">
-        <thead><tr><th>{t('tooth')}</th><th>{t('chartWhat')}</th><th>{t('surfacesLabel')}</th><th>{t('colStatus')}</th><th>{t('chartNote')}</th><th>{t('date')}</th></tr></thead>
-        <tbody>
-          {activeList.map((f) => (
-            <tr key={f.id}>
-              <td className="num">{f.tooth}</td><td>{codeLabel(f.code)}</td><td className="num">{f.surfaces}</td>
-              <td><span className="status-dot" style={{ background: STATUS_COLOR[f.status] }} />{t(`fs_${f.status}` as TextKey)}</td>
-              <td>{f.note}</td><td className="num">{fmt.format(new Date(f.completed_at ?? f.recorded_at))}</td>
-            </tr>
-          ))}
-          {activeList.length === 0 && <tr><td colSpan={6} className="muted">{t('chartEmpty')}</td></tr>}
-        </tbody>
-      </table>
+      {isolate && focus !== null && (
+        <Modal title={toothName(focus)} onClose={() => setIsolate(false)}>
+          <div className="isolated">
+            <svg viewBox="-8 -6 62 150" role="group" aria-label={toothName(focus)}>
+              <ChartDefs id="iso" />
+              <ToothSvg tooth={focus} scale={1} id="iso" label={toothName(focus)} marks={shownMarks.filter((m) => m.tooth === focus)} sel={selection.get(focus)}
+                onTooth={canEdit ? onTooth : undefined} onSurface={canEdit ? onSurface : undefined} />
+            </svg>
+            <div className="small">{describe(focus) || t('chartToothClean')}</div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -14,7 +14,8 @@ export type StaffUser = {
 };
 export type Assistant = { id: number; full_name: string };
 export type Room = { id: number; name: string };
-export type Patient = { id: number; name: string; phone: string };
+// outbox_ref: a new patient saved on this device while offline, not yet on the server.
+export type Patient = { id: number; name: string; phone: string; outbox_ref?: string };
 export type Doctor = { id: number; full_name: string; default_assistant_id: number | null; room_id: number | null };
 
 export type AppointmentStatus =

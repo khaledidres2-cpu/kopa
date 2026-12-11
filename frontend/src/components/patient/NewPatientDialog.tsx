@@ -4,6 +4,7 @@ import { errorMessage, useLang, type TextKey } from '../../i18n';
 import { CONDITIONS, MAX_UPLOAD } from '../../lib/medical';
 import type { Attachment, Me, Patient, Severity } from '../../types';
 import { Modal } from '../calendar/Dialogs';
+import { queue } from '../../lib/offline';
 
 type AllergyRow = { allergen: string; reaction: string; severity: Severity };
 type FileRow = { file: File; category: Attachment['category']; note: string };
@@ -29,6 +30,7 @@ export default function NewPatientDialog({ me, onClose, onCreated }: {
   const [files, setFiles] = useState<FileRow[]>([]);
   const [duplicates, setDuplicates] = useState<Patient[] | null>(null);
   const [created, setCreated] = useState<Patient | null>(null);
+  const [queuedOffline, setQueuedOffline] = useState(false);
   const [uploadProblems, setUploadProblems] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,11 +42,12 @@ export default function NewPatientDialog({ me, onClose, onCreated }: {
   async function save(confirmNotDuplicate: boolean) {
     setBusy(true); setError('');
     const rows = allergies.filter((a) => a.allergen.trim());
+    const body = {
+      ...form, birth_date: form.birth_date || null, confirm_not_duplicate: confirmNotDuplicate,
+      ...(medicalAllowed ? { medical: { conditions, medications, notes: medicalNotes }, allergies: rows } : {}),
+    };
     try {
-      const patient = await api<Patient>('patients', {
-        ...form, birth_date: form.birth_date || null, confirm_not_duplicate: confirmNotDuplicate,
-        ...(medicalAllowed ? { medical: { conditions, medications, notes: medicalNotes }, allergies: rows } : {}),
-      });
+      const patient = await api<Patient>('patients', body);
       setDuplicates(null);
       // Attachments go up one by one after the patient exists; a failed file does not lose the patient.
       const problems: string[] = [];
@@ -62,6 +65,12 @@ export default function NewPatientDialog({ me, onClose, onCreated }: {
     } catch (e) {
       const d = e instanceof ApiError ? (e.detail as { code?: string; matches?: Patient[] }) : null;
       if (d?.code === 'possible_duplicate') setDuplicates(d.matches ?? []);
+      else if (e instanceof ApiError && e.status === 0) {
+        // No connection: keep it on this device; it is sent (and checked for duplicates) when back online.
+        const item = queue({ kind: 'patient', label: form.name.trim(), body });
+        setCreated({ id: 0, name: form.name.trim(), phone: form.phone, outbox_ref: item.id });
+        setQueuedOffline(true);
+      }
       else setError(errorMessage(t, e));
     } finally {
       setBusy(false);
@@ -72,10 +81,11 @@ export default function NewPatientDialog({ me, onClose, onCreated }: {
     return (
       <Modal title={t('patientAdded')} onClose={() => onCreated(created, 'close')}>
         <p><strong>{created.name}</strong> <span className="num muted">{created.phone}</span></p>
+        {queuedOffline && <p className="warning">{t('savedOffline')}{files.length > 0 && <><br />{t('savedOfflineFiles')}</>}</p>}
         {uploadProblems.length > 0 && <ul className="alert list" role="alert">{uploadProblems.map((p) => <li key={p}>{p}</li>)}</ul>}
         <div className="row start">
           {can('appointments.book') && <button className="btn primary" onClick={() => onCreated(created, 'book')}>{t('bookForPatient')}</button>}
-          <button className="btn" onClick={() => onCreated(created, 'open')}>{t('openFile')}</button>
+          {!queuedOffline && <button className="btn" onClick={() => onCreated(created, 'open')}>{t('openFile')}</button>}
           <button className="btn ghost" onClick={() => onCreated(created, 'close')}>{t('done')}</button>
         </div>
       </Modal>

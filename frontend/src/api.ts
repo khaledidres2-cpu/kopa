@@ -1,4 +1,6 @@
-// Small client for the Kopa API. Cookies carry the session; nothing is stored in localStorage.
+// Small client for the Kopa API. Cookies carry the session.
+// Today's essentials are copied on this device so the day stays visible without internet (see lib/offline.ts).
+import { clearCopy, isCacheable, markOffline, markOnline, readCopy, saveCopy } from './lib/offline';
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
@@ -11,14 +13,27 @@ export async function api<T>(path: string, body?: object): Promise<T> {
     body === undefined
       ? {}
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  let response: Response;
+  const isRead = body === undefined;
+  let response: Response | null = null;
   try {
     response = await fetch('/api/' + path, options);
   } catch {
-    throw new ApiError(0, 'offline'); // no connection at all
+    response = null; // no connection at all
   }
+  // 502-504: the hosting proxy could not reach the API (asleep or unreachable) — same as no connection.
+  if (response === null || [502, 503, 504].includes(response.status)) {
+    const copy = isRead && isCacheable(path) ? readCopy(path) : null;
+    markOffline(copy?.at);
+    if (copy) return copy.data as T;
+    throw new ApiError(0, 'offline');
+  }
+  markOnline();
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, data?.detail ?? null);
+  if (!response.ok) {
+    if (response.status === 401) clearCopy(); // signed out or session ended: drop the copy
+    throw new ApiError(response.status, data?.detail ?? null);
+  }
+  if (isRead && isCacheable(path)) saveCopy(path, data);
   return data as T;
 }
 

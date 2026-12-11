@@ -3,6 +3,7 @@ import { api, ApiError } from '../../api';
 import { errorMessage, useLang } from '../../i18n';
 import { isoToLocalValue, localValue, zoned } from '../../lib/clinicTime';
 import { canMove, nextSteps } from '../../lib/visitFlow';
+import { queue, useConnection } from '../../lib/offline';
 import type { Appointment, Assistant, Conflict, Doctor, Me, Patient, Room } from '../../types';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
@@ -66,6 +67,8 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
   const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queuedOffline, setQueuedOffline] = useState(false);
+  const { offline } = useConnection();
 
   useEffect(() => {
     if (!q.trim() || patient) { setResults([]); return; }
@@ -80,22 +83,46 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
       setDuplicates(null);
     } catch (e) {
       const d = e instanceof ApiError ? (e.detail as { code?: string; matches?: Patient[] }) : null;
-      if (d?.code === 'possible_duplicate') setDuplicates(d.matches ?? []); else setError(errorMessage(t, e));
+      if (d?.code === 'possible_duplicate') setDuplicates(d.matches ?? []);
+      else if (e instanceof ApiError && e.status === 0) {
+        const item = queue({ kind: 'patient', label: q.trim(), body: { name: q.trim(), phone: newPhone, confirm_not_duplicate: confirm } });
+        setPatient({ id: 0, name: q.trim(), phone: newPhone, outbox_ref: item.id });
+      }
+      else setError(errorMessage(t, e));
     } finally { setBusy(false); }
   }
 
   async function book(allowOverlap: boolean) {
     if (!patient) return;
     setBusy(true); setError('');
+    const body = { patient_id: patient.outbox_ref ? null : patient.id, room_id: Number(form.room), doctor_id: Number(form.doctor),
+      assistant_id: form.assistant === '' ? null : Number(form.assistant), start: form.start,
+      minutes: form.minutes ? Number(form.minutes) : null, allow_overlap: allowOverlap };
+    const keepOnDevice = () => {
+      queue({ kind: 'appointment', label: `${patient.name} · ${form.start.replace('T', ' ')}`, body, patientRef: patient.outbox_ref });
+      setQueuedOffline(true);
+    };
+    // A patient that is itself still waiting on this device: the booking waits with it.
+    if (patient.outbox_ref) { keepOnDevice(); setBusy(false); return; }
     try {
-      await api('appointments', { patient_id: patient.id, room_id: Number(form.room), doctor_id: Number(form.doctor),
-        assistant_id: form.assistant === '' ? null : Number(form.assistant), start: form.start,
-        minutes: form.minutes ? Number(form.minutes) : null, allow_overlap: allowOverlap });
+      await api('appointments', body);
       onBooked();
     } catch (e) {
       const found = conflictsOf(e);
-      if (found) setConflicts(found); else setError(errorMessage(t, e));
+      if (found) setConflicts(found);
+      else if (e instanceof ApiError && e.status === 0) keepOnDevice();
+      else setError(errorMessage(t, e));
     } finally { setBusy(false); }
+  }
+
+  if (queuedOffline) {
+    return (
+      <Modal title={t('newAppointment')} onClose={onBooked}>
+        <p><strong>{patient?.name}</strong> <span className="num muted">{form.start.replace('T', ' ')}</span></p>
+        <p className="warning">{t('savedOffline')}</p>
+        <div className="row start"><button className="btn primary" onClick={onBooked}>{t('done')}</button></div>
+      </Modal>
+    );
   }
 
   return (
@@ -110,6 +137,7 @@ export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, o
           ) : (
             <>
               <input autoFocus placeholder={t('searchOrNewPatient')} value={q} onChange={(e) => { setQ(e.target.value); setDuplicates(null); }} />
+              {offline && <p className="muted small">{t('offlineSearchHint')}</p>}
               {results.length > 0 && (
                 <ul className="pick-list">
                   {results.map((p) => <li key={p.id}><button type="button" onClick={() => setPatient(p)}><strong>{p.name}</strong> <span className="num muted">{p.phone}</span></button></li>)}
@@ -232,7 +260,8 @@ export function QuickBooking({ me, rooms, patient, onClose, onBooked }: {
 }) {
   const [staff, setStaff] = useState<{ doctors: Doctor[]; assistants: Assistant[] } | null>(null);
   useEffect(() => {
-    Promise.all([api<Doctor[]>('doctors'), api<Assistant[]>('assistants')])
+    // The assistant list is optional (e.g. offline with no saved copy): booking still works without it.
+    Promise.all([api<Doctor[]>('doctors'), api<Assistant[]>('assistants').catch(() => [] as Assistant[])])
       .then(([doctors, assistants]) => setStaff({ doctors, assistants })).catch(onClose);
   }, []);
   if (!staff) return null;

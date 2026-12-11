@@ -16,6 +16,8 @@ import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
+import OfflineBar from './components/OfflineBar';
+import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 
 type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
 
@@ -42,8 +44,13 @@ export default function App() {
 
   async function loadSession() {
     const current = await api<Me>('me');
+    setOutboxOwner(current.id);
     setMe(current);
     setRooms(await api<Room[]>('rooms'));
+    // Keep a copy of the booking lists on this device so booking also works without internet.
+    if (current.permissions.includes('appointments.book')) {
+      api('doctors').catch(() => {}); api('assistants').catch(() => {});
+    }
     return current;
   }
 
@@ -65,7 +72,13 @@ export default function App() {
   }, [lang, dark]);
 
   async function signOut() {
+    const unsent = outboxCount();
+    if (unsent > 0 && !window.confirm(t('signOutUnsent').replace('{n}', String(unsent)))) return;
     await api('logout', {}).catch(() => {});
+    // Nothing about this person's day stays on the device.
+    clearOutbox();
+    clearCopy();
+    setOutboxOwner(null);
     setMe(null);
     setRooms([]);
     setPage('home');
@@ -112,6 +125,7 @@ export default function App() {
         </div>
       </header>
       <p className="banner">{t('previewBanner')}</p>
+      {me && <OfflineBar me={me} onSent={() => setReloadKey((k) => k + 1)} />}
 
       {!checked ? null : !me ? (
         <main className="page"><LoginForm onSignedIn={async () => { await loadSession(); }} /></main>

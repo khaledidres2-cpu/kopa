@@ -334,3 +334,13 @@ details.section > *:not(summary) { margin-top: 10px; }
 .doctor-lists .card { display: grid; gap: 8px; }
 .doctor-lists h2 { margin: 0 0 4px; }
 @media (max-width: 760px) { .btn.huge { width: 100%; min-width: 0; } }
+
+/* Working without internet */
+.offline-bar { padding: .5rem 1rem; background: color-mix(in srgb, var(--gold, #b28b3c) 14%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--gold, #b28b3c) 40%, transparent); }
+.offline-bar.is-offline { background: #fff4e5; color: #6b3d00; }
+.dark .offline-bar.is-offline { background: #3a2a10; color: #ffd9a0; }
+.offline-bar p { margin: 0; }
+.offline-bar .outbox { margin-top: .5rem; display: grid; gap: .5rem; }
+.offline-bar .outbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.offline-bar .tag { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); }
+.btn.warn { background: #b45309; color: #fff; border-color: #b45309; }

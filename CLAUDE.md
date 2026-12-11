@@ -9,7 +9,7 @@ Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. 
 - Currency SDG with optional USD and editable exchange rate saved per invoice (Phase 3).
 - Clinic timezone stored per clinic (default `Africa/Khartoum`). Times sent without a zone are read as clinic time; the API always returns UTC; the UI displays in clinic time.
 - Duplicate patients: API returns 409 `possible_duplicate` with matches (Arabic spelling variants, phone formats incl. +249 / Arabic digits); reception may confirm with `confirm_not_duplicate`.
-- **Trial period must cost $0** (Khaled, 2026-12-11). Hosting choice pending his confirmation — see "Hosting" below.
+- **Trial period must cost $0** (Khaled, 2026-12-11). Hosting approved — see "Hosting" below.
 - No paid services, no real patient data, no integration shown as working unless it is.
 
 ## Code layout
@@ -33,8 +33,8 @@ Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user manag
 - Database: Neon free PostgreSQL (choose AWS Frankfurt region).
 - Render env: DATABASE_URL (Neon), APP_ORIGIN (exact Netlify https address, no trailing slash), KOPA_DEMO_PASSWORD (Khaled's own; public default DemoOnly123! must not be used online).
 - Simulated locally on PostgreSQL 16: start script, migrations, secure cookie, origin check, restart without duplicate seed — all OK. Real deployment not done yet; Sudan reachability unverified.
-- GitHub repo khaledidres2-cpu/kopa is PUBLIC and holds the older v0.1; Claude cannot push yet (GitHub app not connected). Recommend making it private.
+- GitHub repo khaledidres2-cpu/kopa: v0.4 pushed 2026-12-11 (old v0.1 upload kept in history via merge). Claude GitHub app installed; Claude can push. Recommend the repo be private.
 
 ## Next
-1. Push v0.3 to GitHub → Khaled creates Neon/Render/Netlify accounts → deploy trial with fake data only → test from Sudan.
+1. Khaled creates Neon/Render/Netlify accounts → deploy trial with fake data only → test from Sudan.
 2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.

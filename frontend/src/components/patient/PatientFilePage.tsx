@@ -39,6 +39,21 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
     api<PatientFile>(`patients/${patientId}`).then(setFile).catch((e) => setError(errorMessage(t, e)));
   }, [patientId]);
 
+  // Always show the latest record: reload when coming back to the window or switching tabs
+  // (another account may have added something meanwhile).
+  const refresh = () => api<PatientFile>(`patients/${patientId}`).then(setFile).catch(() => {});
+  useEffect(() => {
+    const onFocus = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
+  }, [patientId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function saveQuiet(path: string, body: object): Promise<boolean> {
+    try { setFile(await api<PatientFile>(path, body)); return true; }
+    catch (e) { setError(errorMessage(t, e)); return false; }
+  }
+
   async function save(path: string, body: object) {
     setBusy(true); setError(''); setMessage('');
     try { setFile(await api<PatientFile>(path, body)); setMessage(t('saved')); return true; }
@@ -74,7 +89,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
 
       <div className="tabs" role="tablist">
         {tabs.filter((x) => x.show).map((x) => (
-          <button key={x.key} role="tab" aria-selected={tab === x.key} onClick={() => { setTab(x.key); setMessage(''); setError(''); }}>
+          <button key={x.key} role="tab" aria-selected={tab === x.key} onClick={() => { setTab(x.key); setMessage(''); setError(''); refresh(); }}>
             {t(x.label)}{x.key === 'allergies' && file.allergies && file.allergies.length > 0 && <span className="count">{file.allergies.length}</span>}
           </button>
         ))}
@@ -85,9 +100,9 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
       {tab === 'details' && <DetailsTab file={file} editable={can('patients.edit')} busy={busy}
         onSave={(body) => save(`patients/${file.id}`, body)} />}
       {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
-      {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')} busy={busy}
-        updated={file.medical.updated_at ? dateTimeFmt.format(new Date(file.medical.updated_at)) : null}
-        onSave={(body) => save(`patients/${file.id}/medical`, body)} />}
+      {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')}
+        updated={file.medical.updated_at ? `${dateTimeFmt.format(new Date(file.medical.updated_at))}${file.medical.updated_by_name ? ` — ${file.medical.updated_by_name}` : ''}` : null}
+        onSave={(body) => saveQuiet(`patients/${file.id}/medical`, body)} />}
       {tab === 'allergies' && <AllergiesTab file={file} editable={can('patients.medical.edit')} busy={busy}
         onAdd={(body) => save(`patients/${file.id}/allergies`, body)}
         onRemove={(id) => save(`patients/${file.id}/allergies/${id}/remove`, {})} />}
@@ -129,15 +144,47 @@ function DetailsTab({ file, editable, busy, onSave }: { file: PatientFile; edita
   );
 }
 
-function MedicalTab({ file, editable, busy, updated, onSave }: { file: PatientFile; editable: boolean; busy: boolean; updated: string | null; onSave: (b: object) => Promise<boolean> }) {
+/** Saves by itself: ticks at once, typing after a short pause. Shows clearly whether it is saved. */
+function MedicalTab({ file, editable, updated, onSave }: { file: PatientFile; editable: boolean; updated: string | null; onSave: (b: object) => Promise<boolean> }) {
   const { t } = useLang();
   const [conditions, setConditions] = useState<string[]>(file.medical!.conditions);
   const [medications, setMedications] = useState(file.medical!.medications);
   const [notes, setNotes] = useState(file.medical!.notes);
-  const toggle = (c: string) => setConditions(conditions.includes(c) ? conditions.filter((x) => x !== c) : [...conditions, c]);
+  const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const [typing, setTyping] = useState(0);
+
+  // someone else saved meanwhile and nothing is being edited here: show their version
+  useEffect(() => {
+    if (state !== 'saved') return;
+    setConditions(file.medical!.conditions); setMedications(file.medical!.medications); setNotes(file.medical!.notes);
+  }, [file.medical!.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function persist(next: { conditions: string[]; medications: string; notes: string }) {
+    setState('saving');
+    setState((await onSave(next)) ? 'saved' : 'error');
+  }
+  useEffect(() => {
+    if (state !== 'dirty') return;
+    const id = setTimeout(() => persist({ conditions, medications, notes }), 900);
+    return () => clearTimeout(id);
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = (c: string) => {
+    const next = conditions.includes(c) ? conditions.filter((x) => x !== c) : [...conditions, c];
+    setConditions(next);
+    persist({ conditions: next, medications, notes }); // a tick is saved immediately
+  };
+  const typed = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setter(e.target.value); setState('dirty'); setTyping((n) => n + 1);
+  };
+  const status = { saved: t('autoSaved'), dirty: t('autoPending'), saving: t('autoSaving'), error: t('autoFailed') }[state];
+
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); onSave({ conditions, medications, notes }); }}>
-      {updated && <p className="muted small">{t('lastUpdated')}: <span className="num">{updated}</span></p>}
+    <div className="form">
+      <div className="row">
+        {updated && <p className="muted small">{t('lastUpdated')}: <span className="num">{updated}</span></p>}
+        {editable && <span className={`save-state ${state}`} role="status" aria-live="polite">{status}</span>}
+      </div>
       <fieldset>
         <legend>{t('conditions')}</legend>
         <div className="checks">
@@ -149,10 +196,10 @@ function MedicalTab({ file, editable, busy, updated, onSave }: { file: PatientFi
           ))}
         </div>
       </fieldset>
-      <label>{t('medications')}<textarea rows={2} maxLength={2000} disabled={!editable} value={medications} onChange={(e) => setMedications(e.target.value)} /></label>
-      <label>{t('medicalNotes')}<textarea rows={3} maxLength={4000} disabled={!editable} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-      {editable && <div className="row start"><button className="btn primary" disabled={busy}>{t('save')}</button></div>}
-    </form>
+      <label>{t('medications')}<textarea rows={2} maxLength={2000} disabled={!editable} value={medications} onChange={typed(setMedications)} /></label>
+      <label>{t('medicalNotes')}<textarea rows={3} maxLength={4000} disabled={!editable} value={notes} onChange={typed(setNotes)} /></label>
+      {state === 'error' && <button className="btn primary" onClick={() => persist({ conditions, medications, notes })}>{t('retrySave')}</button>}
+    </div>
   );
 }
 

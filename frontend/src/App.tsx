@@ -16,6 +16,7 @@ import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
 import LibraryPage from './components/library/LibraryPage';
+import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
 import OfflineBar from './components/OfflineBar';
@@ -150,6 +151,7 @@ export default function App() {
         </div>
       </header>
       <p className="banner">{t('previewBanner')}</p>
+      <UpdateNotice signedIn={!!me} />
       {me && <OfflineBar me={me} onSent={() => setReloadKey((k) => k + 1)} />}
       {sub?.warn && (
         <p className="sub-banner" role="status">

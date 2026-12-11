@@ -81,6 +81,9 @@ def file_view(db: Session, user: User, p: Patient) -> dict:
             "created_at": as_utc(p.created_at).isoformat(), "can_see_medical": "patients.medical" in perms}
     if "patients.medical" in perms:
         view["medical"] = medical_of(p)
+        if p.medical_updated_by:  # show who recorded it, so every account sees the same story
+            who = db.get(User, p.medical_updated_by)
+            view["medical"]["updated_by_name"] = who.full_name if who and who.tenant_id == p.tenant_id else ""
         view["allergies"] = [allergy_view(a) for a in allergies_of(db, p)]
     return view
 

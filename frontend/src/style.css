@@ -429,3 +429,7 @@ details.section > *:not(summary) { margin-top: 10px; }
 .star { border: 0; background: transparent; font-size: 20px; line-height: 1; color: #d0d5dd; cursor: pointer; padding: 4px; }
 .star.on { color: var(--gold); }
 .star:focus-visible { outline: 2px solid var(--green); border-radius: 6px; }
+.save-state { font-size: 14px; color: var(--green); }
+.save-state.dirty, .save-state.saving { color: #667085; }
+.save-state.error { color: var(--danger); font-weight: 600; }
+.update-banner { display: flex; gap: 12px; align-items: center; justify-content: center; }

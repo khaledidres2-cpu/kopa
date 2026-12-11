@@ -31,3 +31,9 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Order: favourites → most used (`mark_used()` for later units) → name. Arabic-variant search, all words must match.
 - Starter content (owner button): Arabic diagnoses, procedures (auto-linked to price list by name, with aftercare + consent links), 7 common medicines, aftercare, 4 consents, notes, 2 templates; only for empty sections; all marked “needs review” until a person saves them.
 - Permission `library.edit` (doctors by default). Tests: tests/test_library.py (4) on SQLite + PostgreSQL; browser-checked.
+
+## Fix 2026-12-11 (Khaled: "the system feels disconnected")
+- Cause: the doctor's browser was running an OLD saved copy of the interface (no chart tab, no Libraries); data itself was shared correctly.
+- Added: update notice on every open screen when a new version is published (checks on return to the window + every 15 min; auto-reload on the sign-in screen).
+- Medical history now saves itself (ticks at once, typing after a pause) with a visible status; shows who updated it last.
+- Patient file and dental chart reload when you come back to the window or switch tabs, so each account sees the others' work.

@@ -65,6 +65,14 @@ export default function DentalChart({ me, patientId, patientName, appointmentId 
     if (draft && draft.value.length) { setOps(draft.value); setRestored(true); }
   }, [patientId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // coming back to the window: show what others recorded meanwhile (only when nothing is being edited here)
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible' && ops.length === 0) load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  }, [ops.length, load]);
+
   // every change is kept on this device until approved or discarded
   useEffect(() => {
     if (ops.length) saveDraft(me.id, draftKey, ops); else clearDraft(me.id, draftKey);

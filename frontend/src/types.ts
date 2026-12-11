@@ -68,7 +68,7 @@ export type CommissionRule = {
 
 export type Severity = 'mild' | 'moderate' | 'severe';
 export type Allergy = { id: number; allergen: string; reaction: string; severity: Severity; created_at: string };
-export type Medical = { conditions: string[]; medications: string; notes: string; updated_at: string | null; updated_by: number | null };
+export type Medical = { conditions: string[]; medications: string; notes: string; updated_at: string | null; updated_by: number | null; updated_by_name?: string };
 export type PatientFile = {
   id: number; name: string; phone: string; gender: '' | 'male' | 'female'; birth_date: string | null; address: string;
   email: string; emergency_name: string; emergency_phone: string; referral_source: string; notes: string;

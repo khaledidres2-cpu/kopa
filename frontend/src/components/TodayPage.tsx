@@ -50,8 +50,10 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   }, [reloadKey]);
 
   async function act(path: string, body: object) {
-    setBusy(true);
-    try { await api(path, body); await load(); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+    setBusy(true); setError('');
+    try { await api(path, body); await load(); }
+    catch (e) { setError(errorMessage(t, e)); await load(); }   // refresh so the screen matches reality
+    finally { setBusy(false); }
   }
 
   const active = appointments.filter((a) => a.status !== 'cancelled');
@@ -62,10 +64,26 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
 
   // "Undo finish" is only possible for 30 minutes after the visit was closed.
   const fresh = (a: Appointment) => !a.status_changed_at || Date.now() - new Date(a.status_changed_at).getTime() < 30 * 60000;
-  const buttons = (a: Appointment) => nextSteps(me, a).filter((s) => s.label !== 'undo_finish' || fresh(a)).map((s: Step) => (
-    <button key={s.to} className={`btn small ${s.undo ? 'ghost' : s.danger ? 'subtle' : 'primary'}`} disabled={busy}
-      onClick={() => act(`appointments/${a.id}/status`, { status: s.to })}>{t(s.label)}</button>
-  ));
+  // Steps that put a patient in a room are disabled while that room (or doctor) has someone else.
+  const blocker = (a: Appointment): 'roomOccupiedHint' | 'doctorOccupiedHint' | null => {
+    const others = active.filter((x) => x.id !== a.id && (x.status === 'called' || x.status === 'with_doctor'));
+    if (others.some((x) => x.room_id === a.room_id)) return 'roomOccupiedHint';
+    if (others.some((x) => x.doctor_id === a.doctor_id)) return 'doctorOccupiedHint';
+    return null;
+  };
+  const buttons = (a: Appointment) => {
+    const steps = nextSteps(me, a).filter((s) => s.label !== 'undo_finish' || fresh(a));
+    const block = blocker(a);
+    const needsRoom = (s: Step) => s.to === 'called' || (s.to === 'with_doctor' && a.status !== 'called');
+    return <>
+      {steps.map((s: Step) => (
+        <button key={s.to} className={`btn small ${s.undo ? 'ghost' : s.danger ? 'subtle' : 'primary'}`}
+          disabled={busy || (needsRoom(s) && block !== null)} title={needsRoom(s) && block ? t(block) : undefined}
+          onClick={() => act(`appointments/${a.id}/status`, { status: s.to })}>{t(s.label)}</button>
+      ))}
+      {block && steps.some(needsRoom) && <span className="muted small">({t(block)})</span>}
+    </>;
+  };
   const who = (a: Appointment, extra?: string) => (
     <>
       <button className="link" onClick={() => onOpenPatient(a.patient_id)}><strong>{a.patient_name}</strong></button>

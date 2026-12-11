@@ -342,6 +342,12 @@ const text = {
   errSiteConfig: ['تعذر الدخول: عنوان الموقع غير مضبوط في إعدادات الخادم. تواصل مع الدعم الفني.', 'Sign-in blocked: the site address is not configured on the server. Contact support.'],
   errForbidden: ['ليست لديك صلاحية لهذا الإجراء.', 'You do not have permission for this.'],
   errConflict: ['يوجد تعارض: الوقت أو الغرفة أو الطبيب محجوز، أو الخطوة غير مسموحة الآن.', 'Conflict: time, room or doctor is taken, or this step is not allowed now.'],
+  errRoomBusy: ['الغرفة مشغولة بمريض آخر. اضغط «دخل للطبيب» أو «تراجع عن النداء» للمريض الموجود فيها أولاً.', 'The room has another patient. Use "In the chair" or "Undo call" for that patient first.'],
+  errDoctorBusy: ['الطبيب مشغول الآن مع مريض في غرفة أخرى. انتظر حتى ينهي الجلسة.', 'The doctor is with a patient in another room. Wait until the session ends.'],
+  errStepChanged: ['تغيّرت حالة هذا الموعد من جهاز آخر، وتم تحديث الصفحة. حاول مرة أخرى إن لزم.', 'This visit was changed from another device; the page was refreshed.'],
+  errTimeTaken: ['الوقت محجوز: الغرفة أو الطبيب أو المريض لديه موعد آخر في نفس الوقت.', 'Time taken: the room, doctor or patient already has an appointment then.'],
+  roomOccupiedHint: ['الغرفة مشغولة الآن', 'Room is occupied'],
+  doctorOccupiedHint: ['الطبيب مشغول الآن', 'Doctor is busy'],
   errExists: ['موجود مسبقاً.', 'Already exists.'],
   errInvalid: ['تحقق من البيانات المدخلة.', 'Please check the entered data.'],
   errGeneric: ['تعذر إتمام العملية.', 'The operation failed.'],
@@ -369,7 +375,14 @@ export function errorMessage(t: Translate, error: unknown, context: 'login' | 'g
     case 401: return context === 'login' ? t('errLogin') : t('errGeneric');
     case 429: return t('errTooMany');
     case 403: return context === 'login' ? t('errSiteConfig') : t('errForbidden');
-    case 409: return t('errConflict');
+    case 409: {
+      const code = (error.detail as { code?: string } | null)?.code;
+      if (code === 'room_busy') return t('errRoomBusy');
+      if (code === 'doctor_busy') return t('errDoctorBusy');
+      if (code === 'step_not_allowed') return t('errStepChanged');
+      if (code === 'time_taken') return t('errTimeTaken');
+      return t('errConflict');
+    }
     case 422: return t('errInvalid');
     default: return t('errGeneric');
   }

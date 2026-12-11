@@ -170,7 +170,7 @@ def book(data: AppointmentInput, user: User = Depends(current_user), db: Session
         raise HTTPException(422, "Invalid appointment")
     assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
     if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, data.patient_id, assistant_id):
-        raise HTTPException(409, "Appointment conflict")
+        raise HTTPException(409, {"code": "time_taken"})
 
     appt = Appointment(tenant_id=user.tenant_id, patient_id=data.patient_id, room_id=data.room_id,
                        doctor_id=data.doctor_id, assistant_id=assistant_id, start=start, end=end, status=BOOKED)
@@ -201,7 +201,7 @@ def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user
         assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
     if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, appt.patient_id, assistant_id,
                      ignore_id=appt.id):
-        raise HTTPException(409, "Appointment conflict")
+        raise HTTPException(409, {"code": "time_taken"})
     before = {"start": as_utc(appt.start).isoformat(), "room_id": appt.room_id, "doctor_id": appt.doctor_id}
     appt.room_id, appt.doctor_id, appt.assistant_id, appt.start, appt.end = data.room_id, data.doctor_id, assistant_id, start, end
     audit(db, user, "appointment.move", appt.id, before=before,
@@ -210,11 +210,15 @@ def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user
     return appointment_view(appt)
 
 
-def room_busy(db: Session, appt: Appointment) -> bool:
-    return db.scalar(select(Appointment.id).where(
+def occupied_by(db: Session, appt: Appointment) -> str | None:
+    """'room_busy' if another patient is in this room, 'doctor_busy' if the doctor is with someone else."""
+    other = db.scalar(select(Appointment).where(
         Appointment.tenant_id == appt.tenant_id, Appointment.id != appt.id,
         Appointment.status.in_(IN_ROOM_STATUSES),
-        (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1)) is not None
+        (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1))
+    if other is None:
+        return None
+    return "room_busy" if other.room_id == appt.room_id else "doctor_busy"
 
 
 def next_queue_number(db: Session, tenant: Tenant) -> int:
@@ -227,8 +231,8 @@ def next_queue_number(db: Session, tenant: Tenant) -> int:
 
 
 def apply_status(db: Session, user: User, appt: Appointment, new_status: str) -> None:
-    if new_status in IN_ROOM_STATUSES and room_busy(db, appt):  # never two patients in one room / with one doctor
-        raise HTTPException(409, "Room or doctor occupied")
+    if new_status in IN_ROOM_STATUSES and (reason := occupied_by(db, appt)):  # never two patients in one room / with one doctor
+        raise HTTPException(409, {"code": reason})
     previous = appt.status
     now = datetime.now(timezone.utc)
     if new_status == WAITING and previous == BOOKED:          # arrival: take a number, join the end of the line
@@ -307,7 +311,7 @@ def change_status(appointment_id: int, data: StatusInput, user: User = Depends(c
     else:
         require_permission(db, user, "appointments.flow")
     if data.status not in TRANSITIONS.get(appt.status, set()):
-        raise HTTPException(409, "Invalid transition")
+        raise HTTPException(409, {"code": "step_not_allowed"})  # usually: someone else already moved this visit
     move = (appt.status, data.status)
     if (move in DOCTOR_ONLY_MOVES and user.role != DOCTOR) or (user.role == DOCTOR and move not in DOCTOR_MOVES):
         raise HTTPException(403, "Permission denied")

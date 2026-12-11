@@ -37,6 +37,7 @@ class ClinicInput(BaseModel):
     working_hours: dict[str, list[str] | None] = DEFAULT_HOURS
     usd_enabled: bool = True
     usd_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=4)
+    default_visit_minutes: int = Field(default=30, ge=5, le=240)
 
 
 class LogoInput(BaseModel):
@@ -62,7 +63,7 @@ def clinic_view(t: Tenant) -> dict:
             "working_hours": hours_of(t), "base_currency": t.base_currency, "usd_enabled": t.usd_enabled,
             "usd_rate": str(t.usd_rate) if t.usd_rate is not None else None, "has_logo": t.logo is not None,
             "commission_basis": t.commission_basis, "commission_deduct_costs": t.commission_deduct_costs,
-            "setup_completed": t.setup_completed}
+            "setup_completed": t.setup_completed, "default_visit_minutes": t.default_visit_minutes}
 
 
 def validate_hours(hours: dict) -> dict:
@@ -94,6 +95,7 @@ def update_clinic(data: ClinicInput, user: User = Depends(current_user), db: Ses
     clinic.working_hours = json.dumps(validate_hours(data.working_hours))
     clinic.usd_enabled = data.usd_enabled
     clinic.usd_rate = data.usd_rate
+    clinic.default_visit_minutes = data.default_visit_minutes
     after = {"usd_rate": str(data.usd_rate) if data.usd_rate is not None else None}
     audit(db, user, "clinic.update", clinic.id, **({"usd_rate": {"from": before["usd_rate"], "to": after["usd_rate"]}}
                                                    if before != after else {}))

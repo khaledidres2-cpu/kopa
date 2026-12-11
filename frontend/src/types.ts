@@ -30,6 +30,8 @@ export type Appointment = {
   queue_order?: number | null;
   called_at?: string | null;
   status_changed_at?: string | null;
+  session_started_at?: string | null;
+  session_ended_at?: string | null;
   start: string; // ISO, UTC
   end: string;
   status: AppointmentStatus;
@@ -41,6 +43,7 @@ export type Clinic = {
   name: string; address: string; phone: string; timezone: string; working_hours: Hours;
   base_currency: Currency; usd_enabled: boolean; usd_rate: string | null; has_logo: boolean;
   commission_basis: 'collected' | 'invoiced'; commission_deduct_costs: boolean; setup_completed: boolean;
+  default_visit_minutes: number;
 };
 export type Service = { id: number; name: string; category: string; price: string; currency: Currency; cost: string; active: boolean };
 export type PaymentMethod = { id: number; name: string; active: boolean };
@@ -61,3 +64,4 @@ export type Attachment = {
   id: number; filename: string; content_type: string; size: number; category: 'xray' | 'photo' | 'report' | 'other';
   note: string; uploaded_by: number; uploaded_at: string;
 };
+export type Conflict = { id: number; start: string; patient_name: string; same: ('patient' | 'doctor' | 'room' | 'assistant')[] };

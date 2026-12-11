@@ -175,7 +175,7 @@ export default function CalendarPage({ me, rooms, onOpenPatient }: Props) {
       {error && <p role="alert" className="alert">{error}</p>}
       <div className="cal-scroll">{body}</div>
 
-      {booking && <BookingDialog slot={booking} rooms={rooms} doctors={doctors} assistants={assistants}
+      {booking && <BookingDialog me={me} slot={booking} rooms={rooms} doctors={doctors} assistants={assistants}
         onClose={() => setBooking(null)} onBooked={() => { setBooking(null); load(); }} />}
       {selected && <AppointmentDialog me={me} appt={selected} rooms={rooms} doctors={doctors} assistants={assistants}
         onClose={() => setSelected(null)} onChanged={() => { setSelected(null); load(); }}

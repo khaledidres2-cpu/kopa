@@ -52,6 +52,9 @@ class Tenant(Base):
     # Daily queue-number counter (numbers are never reused within a day).
     queue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     queue_last: Mapped[int] = mapped_column(Integer, default=0)
+    # Estimated visit length, only to draw bookings on the calendar. The real visit ends
+    # when the doctor presses "End session", whatever the time.
+    default_visit_minutes: Mapped[int] = mapped_column(Integer, default=30)
 
 
 class User(Base):
@@ -147,6 +150,9 @@ class Appointment(Base):
     queue_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     queue_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Actual session, recorded from the doctor's clicks (for history and later reports).
+    session_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    session_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(Base):

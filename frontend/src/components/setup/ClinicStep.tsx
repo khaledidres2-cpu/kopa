@@ -42,6 +42,7 @@ export default function ClinicStep({ saveLabel, onSaved }: Props) {
       setClinic(await api<Clinic>('clinic', {
         name: clinic!.name, address: clinic!.address, phone: clinic!.phone, working_hours: hours,
         usd_enabled: clinic!.usd_enabled, usd_rate: clinic!.usd_enabled ? clinic!.usd_rate : null,
+        default_visit_minutes: clinic!.default_visit_minutes,
       }));
       onSaved();
     } catch (e) {
@@ -101,6 +102,12 @@ export default function ClinicStep({ saveLabel, onSaved }: Props) {
           })}
         </div>
       </fieldset>
+
+      <label className="narrow-field">{t('defaultVisitMinutes')}
+        <input className="num" type="number" min={5} max={240} step={5} required value={clinic.default_visit_minutes}
+          onChange={(e) => setClinic({ ...clinic, default_visit_minutes: Number(e.target.value) })} />
+        <span className="muted small">{t('defaultVisitHint')}</span>
+      </label>
 
       <fieldset>
         <legend>{t('currency')}</legend>

@@ -18,7 +18,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [flags, setFlags] = useState<number[]>([]);
-  const [alerts, setAlerts] = useState<{ id: number; text: string }[]>([]);
+  const [alerts, setAlerts] = useState<{ id: number; roomId: number; text: string }[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const previous = useRef<Map<number, string> | null>(null);
@@ -33,7 +33,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
         if (fresh.length) {
           chime(1);
           setAlerts((list) => [...list, ...fresh.map((x) => ({
-            id: x.id, text: `${rooms.find((r) => r.id === x.room_id)?.name ?? ''} — ${t('roomReady')} (${x.patient_name})`,
+            id: x.id, roomId: x.room_id, text: `${rooms.find((r) => r.id === x.room_id)?.name ?? ''} — ${t('roomReady')} (${x.patient_name})`,
           }))]);
         }
       }
@@ -103,12 +103,23 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   return (
     <>
       <h1>{t('todayTitle')} <span className="muted small">{formatDay(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span></h1>
-      {alerts.map((al) => (
-        <div key={al.id} className="ready-alert" role="alert">
-          <strong>🔔 {al.text}</strong>
-          <button className="btn small" onClick={() => setAlerts(alerts.filter((x) => x !== al))}>{t('dismiss')}</button>
-        </div>
-      ))}
+      {alerts.map((al) => {
+        const next = by('waiting').filter((a) => a.room_id === al.roomId).sort((x, y) => (x.queue_order ?? 0) - (y.queue_order ?? 0))[0];
+        const dismiss = () => setAlerts((list) => list.filter((x) => x !== al));
+        return (
+          <div key={al.id} className="ready-alert" role="alert">
+            <strong>🔔 {al.text}</strong>
+            <div className="actions">
+              {canFlow && next && (
+                <button className="btn small primary" disabled={busy} onClick={async () => { dismiss(); await act(`rooms/${al.roomId}/call-next`, {}); }}>
+                  {t('callNext')} — {t('number')} {next.queue_number}
+                </button>
+              )}
+              <button className="btn small" onClick={dismiss}>{t('dismiss')}</button>
+            </div>
+          </div>
+        );
+      })}
       <div className="stat-cards">
         {cards.map((c) => <div key={c.label} className="stat"><span className="muted">{c.label}</span><strong className="num">{c.value}</strong></div>)}
       </div>

@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -44,7 +44,11 @@ class AppointmentInput(BaseModel):
     # Times without a timezone are read as clinic local time (Khartoum for Kopa),
     # so a wrongly-set reception computer clock zone cannot shift bookings.
     start: datetime
-    end: datetime
+    # Only an estimate for the calendar: give an end, or minutes, or neither (clinic default).
+    end: datetime | None = None
+    minutes: int | None = Field(default=None, ge=5, le=480)
+    # Overlaps are a warning: reception confirms after seeing them.
+    allow_overlap: bool = False
 
 
 class StatusInput(BaseModel):
@@ -66,7 +70,8 @@ def appointment_view(a: Appointment, patient_name: str | None = None) -> dict:
             "assistant_id": a.assistant_id, "status": a.status,
             "start": as_utc(a.start).isoformat(), "end": as_utc(a.end).isoformat(),
             "queue_number": a.queue_number, "queue_order": a.queue_order,
-            "called_at": iso(a.called_at), "status_changed_at": iso(a.status_changed_at)}
+            "called_at": iso(a.called_at), "status_changed_at": iso(a.status_changed_at),
+            "session_started_at": iso(a.session_started_at), "session_ended_at": iso(a.session_ended_at)}
     if patient_name is not None:
         view["patient_name"] = patient_name
     return view
@@ -77,25 +82,44 @@ class MoveInput(BaseModel):
     doctor_id: int
     assistant_id: int | None = None  # None = keep current assistant; 0 = none
     start: datetime
-    end: datetime
+    end: datetime | None = None
+    minutes: int | None = Field(default=None, ge=5, le=480)
+    allow_overlap: bool = False
 
 
 # Visits that have not reached the chair yet can still be moved.
 MOVABLE_STATUSES = (BOOKED, WAITING)
 
 
-def find_conflict(db: Session, tenant_id: int, start: datetime, end: datetime, room_id: int, doctor_id: int,
-                  patient_id: int, assistant_id: int | None, ignore_id: int | None = None) -> int | None:
-    """Room, doctor, patient or assistant already busy in [start, end)?"""
+def find_conflicts(db: Session, tenant_id: int, start: datetime, end: datetime, room_id: int, doctor_id: int,
+                   patient_id: int, assistant_id: int | None, ignore_id: int | None = None) -> list[dict]:
+    """Other bookings for the same room, doctor, patient or assistant in [start, end).
+    Durations are estimates, so these are shown as a warning that reception may accept."""
     busy = (Appointment.room_id == room_id) | (Appointment.doctor_id == doctor_id) | (Appointment.patient_id == patient_id)
     if assistant_id:
         busy = busy | (Appointment.assistant_id == assistant_id)
-    query = select(Appointment.id).where(
+    query = select(Appointment, Patient.name).join(Patient, Patient.id == Appointment.patient_id).where(
         Appointment.tenant_id == tenant_id, Appointment.status.not_in(INACTIVE_STATUSES),
         Appointment.start < end, Appointment.end > start, busy)
     if ignore_id is not None:
         query = query.where(Appointment.id != ignore_id)
-    return db.scalar(query.limit(1))
+    result = []
+    for a, name in db.execute(query.order_by(Appointment.start).limit(5)).all():
+        same = [k for k, hit in (("patient", a.patient_id == patient_id), ("doctor", a.doctor_id == doctor_id),
+                                 ("room", a.room_id == room_id), ("assistant", bool(assistant_id) and a.assistant_id == assistant_id)) if hit]
+        result.append({"id": a.id, "start": as_utc(a.start).isoformat(), "patient_name": name, "same": same})
+    return result
+
+
+def resolve_times(data, tenant: Tenant) -> tuple[datetime, datetime]:
+    start = to_utc(data.start, tenant.timezone)
+    if data.end is not None:
+        end = to_utc(data.end, tenant.timezone)
+    else:
+        end = start + timedelta(minutes=data.minutes or tenant.default_visit_minutes or 30)
+    if end <= start:
+        raise HTTPException(422, "Invalid appointment")
+    return start, end
 
 
 def active_staff(db: Session, user: User, role: str):
@@ -164,19 +188,19 @@ def book(data: AppointmentInput, user: User = Depends(current_user), db: Session
     get_in_tenant(db, Patient, data.patient_id, user)
     get_in_tenant(db, Room, data.room_id, user)
     doctor = get_in_tenant(db, User, data.doctor_id, user)
-    clinic_tz = db.get(Tenant, user.tenant_id).timezone
-    start, end = to_utc(data.start, clinic_tz), to_utc(data.end, clinic_tz)
-    if doctor.role != DOCTOR or not doctor.active or end <= start:
+    start, end = resolve_times(data, db.get(Tenant, user.tenant_id))
+    if doctor.role != DOCTOR or not doctor.active:
         raise HTTPException(422, "Invalid appointment")
     assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
-    if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, data.patient_id, assistant_id):
-        raise HTTPException(409, {"code": "time_taken"})
+    conflicts = find_conflicts(db, user.tenant_id, start, end, data.room_id, data.doctor_id, data.patient_id, assistant_id)
+    if conflicts and not data.allow_overlap:
+        raise HTTPException(409, {"code": "time_taken", "conflicts": conflicts})
 
     appt = Appointment(tenant_id=user.tenant_id, patient_id=data.patient_id, room_id=data.room_id,
                        doctor_id=data.doctor_id, assistant_id=assistant_id, start=start, end=end, status=BOOKED)
     db.add(appt)
     db.flush()
-    audit(db, user, "appointment.create", appt.id)
+    audit(db, user, "appointment.create", appt.id, **({"overlap_accepted": [c["id"] for c in conflicts]} if conflicts else {}))
     db.commit()
     return appointment_view(appt)
 
@@ -191,17 +215,17 @@ def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user
         raise HTTPException(409, "Only booked or waiting visits can be moved")
     get_in_tenant(db, Room, data.room_id, user)
     doctor = get_in_tenant(db, User, data.doctor_id, user)
-    clinic_tz = db.get(Tenant, user.tenant_id).timezone
-    start, end = to_utc(data.start, clinic_tz), to_utc(data.end, clinic_tz)
-    if doctor.role != DOCTOR or not doctor.active or end <= start:
+    start, end = resolve_times(data, db.get(Tenant, user.tenant_id))
+    if doctor.role != DOCTOR or not doctor.active:
         raise HTTPException(422, "Invalid appointment")
     if data.assistant_id is None:
         assistant_id = appt.assistant_id if data.doctor_id == appt.doctor_id else pick_assistant(db, user, doctor, None)
     else:
         assistant_id = pick_assistant(db, user, doctor, data.assistant_id)
-    if find_conflict(db, user.tenant_id, start, end, data.room_id, data.doctor_id, appt.patient_id, assistant_id,
-                     ignore_id=appt.id):
-        raise HTTPException(409, {"code": "time_taken"})
+    conflicts = find_conflicts(db, user.tenant_id, start, end, data.room_id, data.doctor_id, appt.patient_id,
+                               assistant_id, ignore_id=appt.id)
+    if conflicts and not data.allow_overlap:
+        raise HTTPException(409, {"code": "time_taken", "conflicts": conflicts})
     before = {"start": as_utc(appt.start).isoformat(), "room_id": appt.room_id, "doctor_id": appt.doctor_id}
     appt.room_id, appt.doctor_id, appt.assistant_id, appt.start, appt.end = data.room_id, data.doctor_id, assistant_id, start, end
     audit(db, user, "appointment.move", appt.id, before=before,
@@ -245,6 +269,12 @@ def apply_status(db: Session, user: User, appt: Appointment, new_status: str) ->
         appt.queue_number = appt.queue_order = None
     if new_status == CALLED:
         appt.called_at = now
+    if new_status == WITH_DOCTOR and previous == CALLED:      # the session starts now
+        appt.session_started_at, appt.session_ended_at = now, None
+    if new_status == AT_RECEPTION and previous == WITH_DOCTOR:  # doctor pressed "End session" — whatever the time
+        appt.session_ended_at = now
+    if new_status == WITH_DOCTOR and previous == AT_RECEPTION:  # undo "End session"
+        appt.session_ended_at = None
     appt.status, appt.status_changed_at = new_status, now
     audit(db, user, "appointment." + new_status, appt.id, previous=previous)
 

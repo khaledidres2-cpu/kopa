@@ -282,6 +282,9 @@ function VisitsTab({ patientId, rooms, format }: { patientId: number; rooms: Roo
           <span className="num">{format(v.start)}</span>
           <span>{rooms.find((r) => r.id === v.room_id)?.name} · {doctors.find((d) => d.id === v.doctor_id)?.full_name}</span>
           <span className={`badge status-${v.status}`}>{t(v.status)}</span>
+          {v.session_started_at && v.session_ended_at && (
+            <span className="muted small num">{t('actualSession')}: {Math.max(1, Math.round((new Date(v.session_ended_at).getTime() - new Date(v.session_started_at).getTime()) / 60000))} {t('minutes')}</span>
+          )}
         </li>
       ))}
     </ol>

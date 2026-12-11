@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../api';
 import { errorMessage, useLang } from '../../i18n';
-import { addDays, hhmmToMinutes, isoToLocalValue, localValue, zoned } from '../../lib/clinicTime';
+import { isoToLocalValue, localValue, zoned } from '../../lib/clinicTime';
 import { canMove, nextSteps } from '../../lib/visitFlow';
-import type { Appointment, Assistant, Doctor, Me, Patient, Room } from '../../types';
+import type { Appointment, Assistant, Conflict, Doctor, Me, Patient, Room } from '../../types';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
@@ -21,19 +21,33 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** "2027-01-05T09:00" + 30 min, staying in clinic-local terms. */
-function plusMinutes(value: string, minutes: number) {
-  const [d, t] = value.split('T');
-  let total = hhmmToMinutes(t) + minutes;
-  let date = d;
-  while (total >= 1440) { total -= 1440; date = addDays(date, 1); }
-  return localValue(date, total);
+type Slot = { start: string; room_id?: number; doctor_id?: number };
+const DURATIONS = [10, 15, 20, 30, 45, 60, 90, 120];
+
+/** Shows other bookings at about the same time; reception decides whether to go ahead. */
+function OverlapWarning({ conflicts, me, actionLabel, busy, onAccept }: {
+  conflicts: Conflict[]; me: Me; actionLabel: string; busy: boolean; onAccept: () => void;
+}) {
+  const { lang, t } = useLang();
+  const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, hour: '2-digit', minute: '2-digit' });
+  return (
+    <div className="warning" role="alert">
+      <p>{t('overlapTitle')}</p>
+      <ul>{conflicts.map((c) => (
+        <li key={c.id}><span className="num">{fmt.format(new Date(c.start))}</span> — {c.patient_name} ({c.same.map((x) => t(`overlapSame_${x}` as never)).join('، ')})</li>
+      ))}</ul>
+      <button type="button" className="btn small" disabled={busy} onClick={onAccept}>{actionLabel}</button>
+    </div>
+  );
 }
 
-type Slot = { start: string; room_id?: number; doctor_id?: number };
+const conflictsOf = (e: unknown): Conflict[] | null => {
+  const d = e instanceof ApiError ? (e.detail as { code?: string; conflicts?: Conflict[] } | null) : null;
+  return d?.code === 'time_taken' && d.conflicts?.length ? d.conflicts : null;
+};
 
-export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBooked, initialPatient }: {
-  slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: () => void;
+export function BookingDialog({ me, slot, rooms, doctors, assistants, onClose, onBooked, initialPatient }: {
+  me: Me; slot: Slot; rooms: Room[]; doctors: Doctor[]; assistants: Assistant[]; onClose: () => void; onBooked: () => void;
   initialPatient?: Patient;
 }) {
   const { t } = useLang();
@@ -44,8 +58,9 @@ export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBoo
   const [duplicates, setDuplicates] = useState<Patient[] | null>(null);
   const [form, setForm] = useState({
     room: String(slot.room_id ?? rooms[0]?.id ?? ''), doctor: String(slot.doctor_id ?? doctors[0]?.id ?? ''),
-    assistant: '', start: slot.start, end: plusMinutes(slot.start, 30),
+    assistant: '', start: slot.start, minutes: '',
   });
+  const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -66,21 +81,23 @@ export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBoo
     } finally { setBusy(false); }
   }
 
-  async function book(event: React.FormEvent) {
-    event.preventDefault();
+  async function book(allowOverlap: boolean) {
     if (!patient) return;
-    if (form.end <= form.start) { setError(t('errEndBeforeStart')); return; }
     setBusy(true); setError('');
     try {
       await api('appointments', { patient_id: patient.id, room_id: Number(form.room), doctor_id: Number(form.doctor),
-        assistant_id: form.assistant === '' ? null : Number(form.assistant), start: form.start, end: form.end });
+        assistant_id: form.assistant === '' ? null : Number(form.assistant), start: form.start,
+        minutes: form.minutes ? Number(form.minutes) : null, allow_overlap: allowOverlap });
       onBooked();
-    } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+    } catch (e) {
+      const found = conflictsOf(e);
+      if (found) setConflicts(found); else setError(errorMessage(t, e));
+    } finally { setBusy(false); }
   }
 
   return (
     <Modal title={t('newAppointment')} onClose={onClose}>
-      <form className="form" onSubmit={book}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); book(false); }}>
         {error && <p role="alert" className="alert">{error}</p>}
         <fieldset>
           <legend>{t('patient')}</legend>
@@ -120,10 +137,17 @@ export function BookingDialog({ slot, rooms, doctors, assistants, onClose, onBoo
               {assistants.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}
             </select>
           </label>
-          <label>{t('start')}<input type="datetime-local" required value={form.start}
-            onChange={(e) => setForm({ ...form, start: e.target.value, end: form.end <= e.target.value ? plusMinutes(e.target.value, 30) : form.end })} /></label>
-          <label>{t('end')}<input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+          <label>{t('time')}<input type="datetime-local" required value={form.start}
+            onChange={(e) => { setForm({ ...form, start: e.target.value }); setConflicts(null); }} /></label>
+          <label>{t('duration')}
+            <select value={form.minutes} onChange={(e) => { setForm({ ...form, minutes: e.target.value }); setConflicts(null); }}>
+              <option value="">{t('durationAuto')}</option>
+              {DURATIONS.map((m) => <option key={m} value={m}>{m} {t('minutes')}</option>)}
+            </select>
+          </label>
         </div>
+        <p className="muted small">{t('durationNote')}</p>
+        {conflicts && <OverlapWarning conflicts={conflicts} me={me} actionLabel={t('bookAnyway')} busy={busy} onAccept={() => book(true)} />}
         <div className="row start"><button className="btn primary" disabled={busy || !patient}>{t('book')}</button></div>
       </form>
     </Modal>
@@ -137,7 +161,8 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
   const { lang, t } = useLang();
   const [moving, setMoving] = useState(false);
   const [form, setForm] = useState({ room: String(appt.room_id), doctor: String(appt.doctor_id),
-    start: isoToLocalValue(appt.start, me.timezone), end: isoToLocalValue(appt.end, me.timezone) });
+    start: isoToLocalValue(appt.start, me.timezone), minutes: '' });
+  const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'full', timeStyle: 'short' });
@@ -146,14 +171,22 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
 
   async function run(path: string, body: object) {
     setBusy(true); setError('');
-    try { await api(path, body); onChanged(); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+    try { await api(path, body); onChanged(); }
+    catch (e) { const found = conflictsOf(e); if (found) setConflicts(found); else setError(errorMessage(t, e)); }
+    finally { setBusy(false); }
   }
+  const moveBody = (allowOverlap: boolean) => ({ room_id: Number(form.room), doctor_id: Number(form.doctor), start: form.start,
+    minutes: form.minutes ? Number(form.minutes) : duration, allow_overlap: allowOverlap });
+  const actual = appt.session_started_at
+    ? Math.max(1, Math.round(((appt.session_ended_at ? new Date(appt.session_ended_at).getTime() : Date.now()) - new Date(appt.session_started_at).getTime()) / 60000))
+    : null;
 
   return (
     <Modal title={appt.patient_name ?? t('appointment')} onClose={onClose}>
       {error && <p role="alert" className="alert">{error}</p>}
       <dl className="facts">
-        <dt>{t('time')}</dt><dd className="num">{fmt.format(new Date(appt.start))} · {duration} {t('minutes')}</dd>
+        <dt>{t('time')}</dt><dd className="num">{fmt.format(new Date(appt.start))}</dd>
+        {actual !== null && <><dt>{t('actualSession')}</dt><dd className="num">{actual} {t('minutes')}{!appt.session_ended_at && ` (${t('inSessionNow')})`}</dd></>}
         <dt>{t('room')}</dt><dd>{rooms.find((r) => r.id === appt.room_id)?.name}</dd>
         <dt>{t('doctor')}</dt><dd>{name(doctors, appt.doctor_id)}</dd>
         <dt>{t('assistant')}</dt><dd>{name(assistants, appt.assistant_id)}</dd>
@@ -168,19 +201,21 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
         {canMove(me, appt) && !moving && <button className="btn small ghost" onClick={() => setMoving(true)}>{t('reschedule')}</button>}
       </div>
       {moving && (
-        <form className="form inline" onSubmit={(e) => {
-          e.preventDefault();
-          if (form.end <= form.start) { setError(t('errEndBeforeStart')); return; }
-          run(`appointments/${appt.id}/move`, { room_id: Number(form.room), doctor_id: Number(form.doctor), start: form.start, end: form.end });
-        }}>
+        <form className="form inline" onSubmit={(e) => { e.preventDefault(); run(`appointments/${appt.id}/move`, moveBody(false)); }}>
           <label>{t('room')}<select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })}>{rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
           <label>{t('doctor')}<select value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></label>
-          <label>{t('start')}<input type="datetime-local" required value={form.start}
-            onChange={(e) => setForm({ ...form, start: e.target.value, end: plusMinutes(e.target.value, duration) })} /></label>
-          <label>{t('end')}<input type="datetime-local" required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+          <label>{t('time')}<input type="datetime-local" required value={form.start} onChange={(e) => { setForm({ ...form, start: e.target.value }); setConflicts(null); }} /></label>
+          <label>{t('duration')}
+            <select value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })}>
+              <option value="">{duration} {t('minutes')}</option>
+              {DURATIONS.filter((m) => m !== duration).map((m) => <option key={m} value={m}>{m} {t('minutes')}</option>)}
+            </select>
+          </label>
           <button className="btn primary" disabled={busy}>{t('save')}</button>
         </form>
       )}
+      {moving && conflicts && <OverlapWarning conflicts={conflicts} me={me} actionLabel={t('saveAnywayMove')} busy={busy}
+        onAccept={() => run(`appointments/${appt.id}/move`, moveBody(true))} />}
     </Modal>
   );
 }
@@ -197,7 +232,7 @@ export function QuickBooking({ me, rooms, patient, onClose, onBooked }: {
   if (!staff) return null;
   const now = zoned(new Date(), me.timezone);
   const next = Math.min(23 * 60 + 45, Math.ceil((now.minutes + 1) / 15) * 15);
-  return <BookingDialog slot={{ start: localValue(now.date, next) }} rooms={rooms} doctors={staff.doctors}
+  return <BookingDialog me={me} slot={{ start: localValue(now.date, next) }} rooms={rooms} doctors={staff.doctors}
     assistants={staff.assistants} initialPatient={patient} onClose={onClose} onBooked={onBooked} />;
 }
 

@@ -53,7 +53,8 @@ def test_move_with_conflicts_and_rules(client):
         "room_id": ROOM_1, "doctor_id": DOCTOR_1, "start": "2027-04-06T11:00", "end": "2027-04-06T11:30", **kw})
     r = move()
     assert r.status_code == 200 and r.json()["start"].startswith("2027-04-06T09:00")          # 11:00 Khartoum = 09:00 UTC
-    assert move(start="2027-04-06T10:15", end="2027-04-06T10:45").status_code == 409            # clashes with b
+    clash = move(start="2027-04-06T10:15", end="2027-04-06T10:45")                              # overlaps b: warning
+    assert clash.status_code == 409 and clash.json()["detail"]["conflicts"][0]["id"] == b["id"]
     assert move(start="2027-04-06T10:15", end="2027-04-06T10:45", room_id=room2, doctor_id=DOCTOR_B_1).status_code == 200
     assert move(start="2027-04-06T11:00", end="2027-04-06T11:00").status_code == 422            # empty slot
     client.post(f"/api/appointments/{b['id']}/status", json={"status": "waiting"})

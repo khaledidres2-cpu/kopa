@@ -8,7 +8,9 @@ import DentalChart from '../chart/DentalChart';
 import PlansTab from '../plans/PlansTab';
 import PrescriptionsTab from './PrescriptionsTab';
 import LabCenter from '../lab/LabCenter';
-type Tab = 'details' | 'chart' | 'plans' | 'rx' | 'lab' | 'medical' | 'allergies' | 'attachments' | 'visits';
+import PerioTab from '../clinical/PerioTab';
+import EndoTab from '../clinical/EndoTab';
+type Tab = 'details' | 'chart' | 'plans' | 'perio' | 'endo' | 'rx' | 'lab' | 'medical' | 'allergies' | 'attachments' | 'visits';
 
 type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void };
 
@@ -71,6 +73,8 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
     { key: 'details', label: 'tabDetails', show: true },
     { key: 'chart', label: 'tabChart', show: file.can_see_medical },
     { key: 'plans', label: 'tabPlans', show: file.can_see_medical },
+    { key: 'perio', label: 'tabPerio', show: file.can_see_medical },
+    { key: 'endo', label: 'tabEndo', show: file.can_see_medical },
     { key: 'rx', label: 'tabRx', show: file.can_see_medical },
     { key: 'lab', label: 'tabLab', show: can('lab.view') },
     { key: 'medical', label: 'tabMedical', show: file.can_see_medical },
@@ -107,6 +111,8 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
         onSave={(body) => save(`patients/${file.id}`, body)} />}
       {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
       {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
+      {tab === 'perio' && <PerioTab me={me} patient={{ id: file.id, name: file.name }} />}
+      {tab === 'endo' && <EndoTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'lab' && <LabCenter me={me} rooms={rooms} patientId={file.id} />}
       {tab === 'rx' && <PrescriptionsTab me={me} patient={{ id: file.id, name: file.name }} />}
       {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')}

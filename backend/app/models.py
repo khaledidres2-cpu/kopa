@@ -521,3 +521,51 @@ class LabEvent(Base):
     data: Mapped[str] = mapped_column(Text, default="{}")
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PerioExam(Base):
+    """One periodontal charting: six sites per tooth (depth, gingival margin, bleeding, pus, plaque), mobility,
+    furcation. A draft can be edited; once the doctor finalizes it, it is never changed (voided with a reason)."""
+    __tablename__ = "perio_exams"
+    __table_args__ = (Index("ix_perio_exams_patient", "tenant_id", "patient_id"), UniqueConstraint("tenant_id", "client_key"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    client_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    exam_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="draft")   # draft | final | voided
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finalized_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+class EndoRecord(Base):
+    """Root canal record for one tooth: diagnostic tests, pulpal/periapical diagnosis, canals with working
+    lengths, and the visits. Open while treatment goes on; closed by the doctor; never deleted (voided)."""
+    __tablename__ = "endo_records"
+    __table_args__ = (Index("ix_endo_records_patient", "tenant_id", "patient_id"), UniqueConstraint("tenant_id", "client_key"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    tooth: Mapped[int] = mapped_column(Integer)
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    plan_item_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_items.id"), nullable=True)
+    client_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")    # open | closed | voided
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    closed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str] = mapped_column(String(300), default="")

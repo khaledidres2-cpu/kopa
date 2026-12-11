@@ -7,6 +7,7 @@ export default function PaymentsStep() {
   const { t } = useLang();
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [name, setName] = useState('');
+  const [isTransfer, setIsTransfer] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -25,17 +26,22 @@ export default function PaymentsStep() {
   return (
     <div className="form">
       {error && <p role="alert" className="alert">{error}</p>}
+      <p className="muted small">{t('paymentRulesNote')}</p>
       <div className="grid">
-        {methods.map((m) => (
-          <label key={m.id} className={`tile check ${m.active ? '' : 'dimmed'}`}>
-            <input type="checkbox" checked={m.active} disabled={busy}
-              onChange={() => run(() => api(`payment-methods/${m.id}`, { name: m.name, active: !m.active }))} />
-            {m.name}
-          </label>
-        ))}
+        {methods.map((m) => {
+          const save = (changes: Partial<PaymentMethod>) => run(() => api(`payment-methods/${m.id}`, { ...m, ...changes }));
+          return (
+            <div key={m.id} className={`tile ${m.active ? '' : 'dimmed'}`}>
+              <label className="check"><input type="checkbox" checked={m.active} disabled={busy} onChange={() => save({ active: !m.active })} /><strong>{m.name}</strong></label>
+              <label className="check small"><input type="checkbox" checked={m.requires_receipt} disabled={busy} onChange={() => save({ requires_receipt: !m.requires_receipt })} />{t('requiresReceipt')}</label>
+              <label className="check small"><input type="checkbox" checked={m.requires_reference} disabled={busy} onChange={() => save({ requires_reference: !m.requires_reference })} />{t('requiresReference')}</label>
+            </div>
+          );
+        })}
       </div>
-      <form className="form inline" onSubmit={(e) => { e.preventDefault(); run(() => api('payment-methods', { name }).then(() => setName(''))); }}>
+      <form className="form inline" onSubmit={(e) => { e.preventDefault(); run(() => api('payment-methods', { name, requires_receipt: isTransfer, requires_reference: isTransfer }).then(() => setName(''))); }}>
         <label>{t('methodName')}<input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="check"><input type="checkbox" checked={isTransfer} onChange={(e) => setIsTransfer(e.target.checked)} />{t('requiresReceipt')}</label>
         <button className="btn primary" disabled={busy}>{t('addPaymentMethod')}</button>
       </form>
     </div>

@@ -19,15 +19,16 @@ router = APIRouter(prefix="/api")
 
 DAYS = ("sat", "sun", "mon", "tue", "wed", "thu", "fri")
 DEFAULT_HOURS = {d: (None if d == "fri" else ["09:00", "21:00"]) for d in DAYS}
-DEFAULT_PAYMENT_METHODS = ("نقداً", "بنكك", "تحويل بنكي")
+# (name, requires transfer-notice screenshot, requires transaction number)
+DEFAULT_PAYMENT_METHODS = (("نقداً", False, False), ("بنكك", True, True), ("تحويل بنكي", True, True))
 MAX_LOGO_BYTES = 512 * 1024
 LOGO_SIGNATURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp"}
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 def create_default_payment_methods(db: Session, tenant_id: int) -> None:
-    for name in DEFAULT_PAYMENT_METHODS:
-        db.add(PaymentMethod(tenant_id=tenant_id, name=name))
+    for name, receipt, reference in DEFAULT_PAYMENT_METHODS:
+        db.add(PaymentMethod(tenant_id=tenant_id, name=name, requires_receipt=receipt, requires_reference=reference))
 
 
 class ClinicInput(BaseModel):
@@ -52,6 +53,8 @@ class CommissionOptions(BaseModel):
 class PaymentMethodInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     active: bool = True
+    requires_receipt: bool = False
+    requires_reference: bool = False
 
 
 def hours_of(tenant: Tenant) -> dict:
@@ -161,7 +164,8 @@ def finish_setup(user: User = Depends(current_user), db: Session = Depends(get_d
 # --- Payment methods --------------------------------------------------------------
 
 def method_view(m: PaymentMethod) -> dict:
-    return {"id": m.id, "name": m.name, "active": m.active}
+    return {"id": m.id, "name": m.name, "active": m.active, "requires_receipt": m.requires_receipt,
+            "requires_reference": m.requires_reference}
 
 
 @router.get("/payment-methods")
@@ -173,7 +177,8 @@ def list_payment_methods(user: User = Depends(current_user), db: Session = Depen
 @router.post("/payment-methods", status_code=201)
 def add_payment_method(data: PaymentMethodInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_role(user, OWNER)
-    method = PaymentMethod(tenant_id=user.tenant_id, name=" ".join(data.name.split()), active=data.active)
+    method = PaymentMethod(tenant_id=user.tenant_id, name=" ".join(data.name.split()), active=data.active,
+                           requires_receipt=data.requires_receipt, requires_reference=data.requires_reference)
     db.add(method)
     try:
         db.flush()
@@ -191,11 +196,13 @@ def update_payment_method(method_id: int, data: PaymentMethodInput, user: User =
     require_role(user, OWNER)
     method = get_in_tenant(db, PaymentMethod, method_id, user)
     method.name, method.active = " ".join(data.name.split()), data.active
+    method.requires_receipt, method.requires_reference = data.requires_receipt, data.requires_reference
     try:
         db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Already exists")
-    audit(db, user, "payment_method.update", method.id, name=method.name, active=method.active)
+    audit(db, user, "payment_method.update", method.id, name=method.name, active=method.active,
+          requires_receipt=method.requires_receipt, requires_reference=method.requires_reference)
     db.commit()
     return method_view(method)

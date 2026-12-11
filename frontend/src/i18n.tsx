@@ -156,6 +156,9 @@ const text = {
   noDoctors: ['أضف الأطباء أولاً من خطوة الموظفين.', 'Add doctors first in the Staff step.'],
   history: ['سجل التغييرات', 'Change history'],
   removedOverride: ['أُزيلت النسبة الخاصة', 'Special share removed'],
+  requiresReceipt: ['تتطلب إرفاق صورة إشعار التحويل', 'Requires a screenshot of the transfer notice'],
+  requiresReference: ['تتطلب رقم العملية', 'Requires the transaction number'],
+  paymentRulesNote: ['تُطبّق هذه الشروط عند تسجيل الدفعات مع الفواتير (مرحلة المال، لم تُبنَ بعد): عند اختيار هذه الطريقة يُفتح مكان لإرفاق الإشعار ورقم العملية، ويُنبَّه إذا استُخدم الإشعار أو الرقم من قبل.', 'These apply when payments are recorded with invoices (finance phase, not built yet): choosing this method will ask for the notice and number, and warn if either was used before.'],
   addPaymentMethod: ['إضافة طريقة دفع', 'Add payment method'],
   methodName: ['اسم طريقة الدفع', 'Payment method name'],
   // patient file

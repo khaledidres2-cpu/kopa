@@ -207,6 +207,10 @@ class PaymentMethod(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Transfers (e.g. Bankak): the payment screen (Phase 3) will require a screenshot of the
+    # transfer notice and/or the transaction number, and flag a number or image used before.
+    requires_receipt: Mapped[bool] = mapped_column(Boolean, default=False)
+    requires_reference: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Allergy(Base):

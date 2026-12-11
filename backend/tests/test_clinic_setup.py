@@ -140,3 +140,19 @@ def test_doctor_shares_history_and_rules(client):
     client.login_as("owner", clinic=2)
     assert client.get("/api/commissions").json() == []
     assert client.post("/api/commissions", json={"doctor_id": DOCTOR_1, "kind": "percent", "value": "1"}).status_code == 404
+
+
+def test_transfer_methods_can_require_notice_and_number(client, app):
+    from sqlalchemy.orm import Session
+    from app.routers.clinic import create_default_payment_methods
+    with Session(app.state.engine) as db:
+        create_default_payment_methods(db, 1)
+        db.commit()
+    client.login_as("owner")
+    methods = {m["name"]: m for m in client.get("/api/payment-methods").json()}
+    assert methods["بنكك"]["requires_receipt"] and methods["بنكك"]["requires_reference"]
+    assert not methods["نقداً"]["requires_receipt"]
+    m = client.post("/api/payment-methods", json={"name": "فوري", "requires_receipt": True}).json()
+    assert m["requires_receipt"] is True and m["requires_reference"] is False
+    upd = client.post(f"/api/payment-methods/{m['id']}", json={"name": "فوري", "requires_receipt": True, "requires_reference": True}).json()
+    assert upd["requires_reference"] is True

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import DOCTOR, OWNER, RECEPTION, Room, Tenant, User
 from app.routers.auth import password_hasher
 
-DEMO_PASSWORD = "DemoOnly123!"
+DEMO_PASSWORD = "DemoOnly123!"  # local default; online, set KOPA_DEMO_PASSWORD
 
 
 def seed_demo(engine) -> None:
@@ -16,7 +16,7 @@ def seed_demo(engine) -> None:
     with Session(engine) as db:
         if db.scalar(select(Tenant)):
             return  # never touch a database that already has clinics
-        pw = password_hasher.hash(DEMO_PASSWORD)
+        pw = password_hasher.hash(os.environ.get("KOPA_DEMO_PASSWORD") or DEMO_PASSWORD)
         for clinic, domain in (("Kopa", "kopa.test"), ("Other Demo", "other.test")):
             tenant = Tenant(name=clinic)
             db.add(tenant)

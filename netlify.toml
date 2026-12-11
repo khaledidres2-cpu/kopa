@@ -1,0 +1,8 @@
+# Netlify: builds the interface. API_URL (the Render address) is set in Netlify's dashboard.
+[build]
+  base = "frontend"
+  command = "npm run build && node scripts/write-redirects.mjs"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

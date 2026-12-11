@@ -52,3 +52,7 @@ KOPA_DEMO=1 python -m app.seed_demo     # بيانات وهمية فقط
 python -m uvicorn app.main:app
 ```
 متغيرات البيئة المطلوبة في الإنتاج: `DATABASE_URL`، و`APP_ORIGIN` (عنوان الواجهة بالكامل بدون شرطة في آخره)، و`KOPA_SECURE_COOKIE=1`.
+
+## النشر المجاني للتجربة
+الواجهة على Netlify، والخادم على Render (مجاني، ينام بعد 15 دقيقة بلا استخدام، وأول فتح بعدها يأخذ حوالي دقيقة)، وقاعدة البيانات على Neon.
+الملفات جاهزة: `netlify.toml` و`render.yaml` و`backend/start.sh`. الخطوات اليدوية موجودة في المحادثة وفي CLAUDE.md.

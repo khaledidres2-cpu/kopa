@@ -27,9 +27,14 @@ Last run 2026-12-11: 33 passed on SQLite + PostgreSQL 16. Frontend `npm run buil
 Phase 1 in progress (not accepted). Done: login with rate limiting, sessions, tenant isolation (tested), rooms (owner adds), patients (search, duplicate warning), booking with overlap prevention, visit statuses with role rules, audit log with details, PostgreSQL + Alembic.
 Not done in Phase 1: super-admin panel + subscriptions, setup wizard, user management screen, assistant/accountant permissions, full patient file (history, allergies, attachments), calendar day/week/month, waiting-room TV screen + queue numbers + live updates, PWA/offline, sidebar dashboard, backups + tested restore, PostgreSQL row-level security (isolation is currently enforced in queries and tested).
 
-## Hosting (pending Khaled's choice)
-Railway has no permanent free tier suitable for always-on; trial is limited. Proposed $0 trial: Netlify (interface) + Render free web service (API, sleeps after 15 min idle, ~1 min wake) + Neon free PostgreSQL (1 GB). Netlify must proxy `/api/*` to the API so cookies stay same-site. Sudan reachability of all three still unverified — must be tested from Sudan before use.
+## Hosting (approved by Khaled 2026-12-11, $0 trial)
+- Interface: Netlify (`netlify.toml`, base `frontend`). Env var `API_URL` = Render address. `scripts/write-redirects.mjs` proxies `/api/*` to Render so cookies stay same-site.
+- API: Render free web service, Frankfurt (`render.yaml`, `backend/start.sh`: alembic upgrade → demo seed if KOPA_DEMO=1 → uvicorn). Sleeps after 15 min idle (~1 min wake).
+- Database: Neon free PostgreSQL (choose AWS Frankfurt region).
+- Render env: DATABASE_URL (Neon), APP_ORIGIN (exact Netlify https address, no trailing slash), KOPA_DEMO_PASSWORD (Khaled's own; public default DemoOnly123! must not be used online).
+- Simulated locally on PostgreSQL 16: start script, migrations, secure cookie, origin check, restart without duplicate seed — all OK. Real deployment not done yet; Sudan reachability unverified.
+- GitHub repo khaledidres2-cpu/kopa is PUBLIC and holds the older v0.1; Claude cannot push yet (GitHub app not connected). Recommend making it private.
 
 ## Next
-1. Khaled confirms hosting → deploy trial with fake data only.
+1. Push v0.3 to GitHub → Khaled creates Neon/Render/Netlify accounts → deploy trial with fake data only → test from Sudan.
 2. Continue Phase 1: users screen + setup wizard, then patient file, calendar, waiting-room screen.

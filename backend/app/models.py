@@ -135,6 +135,7 @@ class Patient(Base):
     medical_history: Mapped[str] = mapped_column(Text, default="")
     medical_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     medical_updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    dentition: Mapped[str] = mapped_column(String(10), default="permanent")  # permanent | primary | mixed
 
 
 # Visit journey states (see CLAUDE.md for who may move between them).
@@ -253,6 +254,7 @@ class Attachment(Base):
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    teeth: Mapped[str] = mapped_column(String(200), default="")  # FDI numbers, "11,21" — links images to teeth
 
 
 class AttachmentBlob(Base):
@@ -307,3 +309,34 @@ class SubscriptionPayment(Base):
     note: Mapped[str] = mapped_column(String(500), default="")
     recorded_by: Mapped[int | None] = mapped_column(ForeignKey("platform_admins.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Clinical record (Phase 2) -------------------------------------------------
+
+class ToothFinding(Base):
+    """One mark on the dental chart: a problem, earlier work, or a planned/completed treatment.
+
+    Medical-record rule: a saved finding is never edited or deleted silently. It can be completed
+    (planned -> completed), resolved by a completed treatment, or removed WITH a reason; all three
+    keep who and when, so the chart can be shown as it was on any date."""
+    __tablename__ = "tooth_findings"
+    __table_args__ = (Index("ix_tooth_findings_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    tooth: Mapped[int] = mapped_column(Integer)                 # FDI
+    part: Mapped[str] = mapped_column(String(10), default="whole")  # crown | root | whole
+    surfaces: Mapped[str] = mapped_column(String(5), default="")    # subset of MDBLO
+    code: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(12))            # existing | diagnosed | planned | completed
+    note: Mapped[str] = mapped_column(String(500), default="")
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("tooth_findings.id"), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    removed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    removed_reason: Mapped[str] = mapped_column(String(300), default="")

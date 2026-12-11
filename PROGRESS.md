@@ -1,0 +1,26 @@
+# Phase 2 — progress (short log)
+
+Restore point before Phase 2: git tag `phase1-accepted`.
+Documents/PDF: printed from the browser (“Print → Save as PDF”): $0, no server load, correct Arabic shaping.
+E-signatures: recorded in-app; NOT presented as legally certified until Khaled confirms local legal requirements.
+
+| # | Unit | Status |
+|---|------|--------|
+| 1 | Interactive dental chart (FDI, permanent/primary/mixed, surfaces + roots, multi-select, colours/symbols, tooth details + history, X-ray links, before/after by date, undo/redo, draft recovery, approve batch, print) | ✅ 2026-12-11 |
+| 2 | Central libraries: diagnoses, procedures↔price list, medications, labs, note snippets, treatment templates, post-op instructions, consent forms; search, favourites, most used | next |
+| 3 | Treatment plans: alternatives, phases/sessions/steps, priority, cost, duration, progress, templates on selected teeth, patient acceptance, doctor-approved completion → chart + record, billing-ready items, drafts (lab order / appointment / follow-up) | |
+| 4 | Prescriptions: library, templates, dose/route/duration, allergy alerts, reuse as draft, doctor-only approval, print/PDF | |
+| 5 | Lab board (kanban): links, specs/shade/material, dates, cost, remakes + reasons, delay alerts, attachments, print | |
+| 6 | Perio chart (6 points, bleeding, recession, mobility, comparison graph) + endo record (canals, lengths, sessions) | |
+| 7 | Timeline + filters, documented corrections (no silent edits), images side by side | |
+| 8 | Consents with on-screen signature (patient/guardian) + printable documents with logo AR/EN | |
+| 9 | Doctor workspace: one screen, alerts, autosave, shortcuts, session timer, quick access | |
+| 10 | Notification centre, smart alerts/follow-ups, workflow automation, clinical reports dashboard | |
+| 11 | Offline for suitable parts; backup coverage of new tables/attachments | |
+
+## Unit 1 notes
+- Table `tooth_findings` (migration 0011, with clinic isolation policy); `patients.dentition`; `attachments.teeth`.
+- Saved marks are never edited: complete (planned→completed), auto-resolve (filling→caries on overlapping surfaces, crown→caries/fracture, root canal→periapical, extraction→adds “missing”, implant clears missing/extraction), or remove WITH reason. `GET /chart?at=` rebuilds any past date.
+- Permission `clinical.edit` (doctors by default). Drafts on device: `lib/drafts.ts` (`kopa.draft.<user>.*`, wiped at sign-out).
+- Backup restore test now runs on PostgreSQL 18.
+- Tests: tests/test_chart.py (6) + affected suites on SQLite + PostgreSQL; browser-checked.

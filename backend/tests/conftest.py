@@ -18,10 +18,19 @@ PG_URL = os.environ.get("KOPA_TEST_PG_URL")
 BACKENDS = ["sqlite"] + (["postgres"] if PG_URL else [])
 APP_ROLE = "kopa_app_test"
 
-_spec = importlib.util.spec_from_file_location(
-    "rls_migration", Path(__file__).resolve().parents[1] / "migrations/versions/0010_row_level_security.py")
-rls_migration = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(rls_migration)
+def _policy_statements() -> list[str]:
+    """Row-level security statements from every migration that defines them (0010 first, then newer tables)."""
+    out = []
+    for path in sorted((Path(__file__).resolve().parents[1] / "migrations/versions").glob("*.py")):
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if hasattr(module, "policy_statements"):
+            out += module.policy_statements()
+    return out
+
+
+POLICY_STATEMENTS = _policy_statements()
 
 
 def fresh_pg_schema() -> str:
@@ -45,7 +54,7 @@ def app(request, tmp_path):
     Base.metadata.create_all(application.state.engine)
     if request.param == "postgres":
         with application.state.engine.begin() as conn:
-            for statement in rls_migration.policy_statements():
+            for statement in POLICY_STATEMENTS:
                 conn.exec_driver_sql(statement)
     # Two fake clinics, each with owner, reception, two doctors and one room.
     with Session(application.state.engine, info={"bypass_tenant": True}) as db:

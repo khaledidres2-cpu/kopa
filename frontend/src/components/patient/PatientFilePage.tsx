@@ -4,7 +4,8 @@ import { errorMessage, useLang, type TextKey } from '../../i18n';
 import type { Allergy, Appointment, Attachment, Doctor, Me, PatientFile, Room, Severity } from '../../types';
 
 import { CONDITIONS } from '../../lib/medical';
-type Tab = 'details' | 'medical' | 'allergies' | 'attachments' | 'visits';
+import DentalChart from '../chart/DentalChart';
+type Tab = 'details' | 'chart' | 'medical' | 'allergies' | 'attachments' | 'visits';
 
 type Props = { me: Me; patientId: number; rooms: Room[]; onBack: () => void };
 
@@ -50,6 +51,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
   const age = file.birth_date ? Math.floor((Date.now() - new Date(file.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
   const tabs: { key: Tab; label: TextKey; show: boolean }[] = [
     { key: 'details', label: 'tabDetails', show: true },
+    { key: 'chart', label: 'tabChart', show: file.can_see_medical },
     { key: 'medical', label: 'tabMedical', show: file.can_see_medical },
     { key: 'allergies', label: 'tabAllergies', show: file.can_see_medical },
     { key: 'attachments', label: 'tabAttachments', show: file.can_see_medical },
@@ -82,6 +84,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack }: Props)
 
       {tab === 'details' && <DetailsTab file={file} editable={can('patients.edit')} busy={busy}
         onSave={(body) => save(`patients/${file.id}`, body)} />}
+      {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
       {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')} busy={busy}
         updated={file.medical.updated_at ? dateTimeFmt.format(new Date(file.medical.updated_at)) : null}
         onSave={(body) => save(`patients/${file.id}/medical`, body)} />}

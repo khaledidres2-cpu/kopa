@@ -202,7 +202,23 @@ def allergy_flags(user: User = Depends(current_user), db: Session = Depends(get_
 def attachment_view(a: Attachment) -> dict:
     return {"id": a.id, "filename": a.filename, "content_type": a.content_type, "size": a.size,
             "category": a.category, "note": a.note, "uploaded_by": a.uploaded_by,
-            "uploaded_at": as_utc(a.uploaded_at).isoformat()}
+            "uploaded_at": as_utc(a.uploaded_at).isoformat(), "teeth": parse_teeth(a.teeth)}
+
+
+def parse_teeth(value: str) -> list[int]:
+    return [int(t) for t in value.split(",") if t]
+
+
+def clean_teeth(value: str) -> str:
+    """'21, 11,11' -> '11,21' (FDI numbers only)."""
+    from app.dental import ALL_TEETH
+    try:
+        teeth = sorted({int(t) for t in value.replace(" ", "").split(",") if t})
+    except ValueError:
+        raise HTTPException(422, {"code": "bad_teeth"})
+    if any(t not in ALL_TEETH for t in teeth):
+        raise HTTPException(422, {"code": "bad_teeth"})
+    return ",".join(map(str, teeth))
 
 
 def get_attachment(db: Session, user: User, patient: Patient, attachment_id: int) -> Attachment:
@@ -224,7 +240,8 @@ def list_attachments(patient_id: int, user: User = Depends(current_user), db: Se
 
 @router.post("/patients/{patient_id:int}/attachments", status_code=201)
 async def upload_attachment(patient_id: int, file: UploadFile = File(...), category: str = Form("other"),
-                            note: str = Form("", max_length=300), user: User = Depends(current_user),
+                            note: str = Form("", max_length=300), teeth: str = Form("", max_length=200),
+                            user: User = Depends(current_user),
                             db: Session = Depends(get_db)):
     require_permission(db, user, "attachments.upload")
     p = get_patient(db, user, patient_id)
@@ -243,11 +260,29 @@ async def upload_attachment(patient_id: int, file: UploadFile = File(...), categ
     if used + len(data) > CLINIC_QUOTA_BYTES:
         raise HTTPException(413, {"code": "quota"})
     a = Attachment(tenant_id=user.tenant_id, patient_id=p.id, filename=safe_filename(file.filename),
-                   content_type=kind, size=len(data), category=category, note=note.strip(), uploaded_by=user.id)
+                   content_type=kind, size=len(data), category=category, note=note.strip(), uploaded_by=user.id,
+                   teeth=clean_teeth(teeth))
     db.add(a)
     db.flush()
     db.add(AttachmentBlob(attachment_id=a.id, data=data))
     audit(db, user, "attachment.upload", p.id, attachment_id=a.id, category=category, size=len(data))
+    db.commit()
+    return attachment_view(a)
+
+
+class TeethInput(BaseModel):
+    teeth: str = Field(default="", max_length=200)
+
+
+@router.post("/patients/{patient_id:int}/attachments/{attachment_id:int}/teeth")
+def link_attachment_teeth(patient_id: int, attachment_id: int, data: TeethInput, user: User = Depends(current_user),
+                          db: Session = Depends(get_db)):
+    """Link an X-ray/photo to teeth so it shows in each tooth's history."""
+    require_permission(db, user, "attachments.upload")
+    p = get_patient(db, user, patient_id)
+    a = get_attachment(db, user, p, attachment_id)
+    before, a.teeth = a.teeth, clean_teeth(data.teeth)
+    audit(db, user, "attachment.teeth", p.id, attachment_id=a.id, before=before, after=a.teeth)
     db.commit()
     return attachment_view(a)
 

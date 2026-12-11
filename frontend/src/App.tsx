@@ -19,6 +19,7 @@ import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
 import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
+import { clearAllDrafts } from './lib/drafts';
 
 type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'users' | 'permissions' | 'settings' | 'account';
 
@@ -82,6 +83,7 @@ export default function App() {
     // Nothing about this person's day stays on the device.
     clearOutbox();
     clearCopy();
+    if (me) clearAllDrafts(me.id);
     setOutboxOwner(null);
     setMe(null);
     setRooms([]);

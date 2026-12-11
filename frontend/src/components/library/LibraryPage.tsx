@@ -1,49 +1,41 @@
-import { useEffect, useState } from 'react';
-import { api, formatMoney } from '../../api';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
-import { CODE_ORDER, PROBLEMS } from '../../lib/dental';
-import type { Me, Service } from '../../types';
-import { Modal } from '../calendar/Dialogs';
+import { highlightParts, matches } from '../../lib/search';
+import type { Me } from '../../types';
+import ItemEditor from './ItemEditor';
+import LibraryTable from './LibraryTable';
+import { KindIcon, LIBRARY_KINDS, searchText, summaryLine, type LibraryItem, type LibraryKind } from './libraryMeta';
 
-export const LIBRARY_KINDS = ['diagnosis', 'procedure', 'medication', 'lab', 'note', 'template', 'instruction', 'consent'] as const;
-export type LibraryKind = typeof LIBRARY_KINDS[number];
-type Data = Record<string, unknown>;
-export type LibraryItem = {
-  id: number; kind: LibraryKind; name: string; data: Data; active: boolean; needs_review: boolean;
-  usage_count: number; favorite: boolean; last_used_at: string | null; price?: string; currency?: string; service_name?: string;
-};
+export { LIBRARY_KINDS } from './libraryMeta';
+export type { LibraryItem, LibraryKind } from './libraryMeta';
 
-const EMPTY: Record<LibraryKind, Data> = {
-  diagnosis: { chart_code: '', category: '', notes: '' },
-  procedure: { service_id: null, chart_code: '', category: '', minutes: null, needs_lab: false, follow_up_days: null, instruction_id: null, consent_id: null },
-  medication: { generic: '', form: '', strength: '', dose: '', route: '', frequency: '', duration: '', instructions: '', allergens: [] },
-  lab: { phone: '', contact: '', address: '', turnaround_days: null, notes: '' },
-  note: { category: '', body: '' },
-  template: { description: '', steps: [] },
-  instruction: { body: '' },
-  consent: { body: '', guardian_allowed: true },
-};
+export function Highlight({ text, query }: { text: string; query: string }) {
+  return <>{highlightParts(text, query).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
+}
 
-/** The clinic's shared lists. Everyone can read; editing needs 'library.edit'. Prices live in the price list. */
+export type EditorTarget = { kind: LibraryKind; item: LibraryItem | null; copyFrom?: LibraryItem; section?: 'history' };
+
+/** Libraries: a dashboard of the eight lists, one search across all of them, and a table per list.
+ * Everything is loaded once and searched/sorted/filtered on the device (no request per keystroke). */
 export default function LibraryPage({ me, onOpenPrices }: { me: Me; onOpenPrices?: () => void }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const canEdit = me.permissions.includes('library.edit' as never);
-  const [kind, setKind] = useState<LibraryKind>('diagnosis');
+  const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [staff, setStaff] = useState<Record<string, string>>({});
+  const [kind, setKind] = useState<LibraryKind | null>(null);
   const [q, setQ] = useState('');
-  const [archived, setArchived] = useState(false);
-  const [items, setItems] = useState<LibraryItem[]>([]);
-  const [editing, setEditing] = useState<LibraryItem | 'new' | null>(null);
+  const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const load = () => api<LibraryItem[]>(`library?kind=${kind}&q=${encodeURIComponent(q)}&include_archived=${archived}`)
-    .then(setItems).catch((e) => setError(errorMessage(t, e)));
-  useEffect(() => { const id = setTimeout(load, 200); return () => clearTimeout(id); }, [kind, q, archived]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback(() => api<{ items: LibraryItem[]; staff: Record<string, string> }>('library/all')
+    .then((d) => { setItems(d.items); setStaff(d.staff); }).catch((e) => setError(errorMessage(t, e))), [t]);
+  useEffect(() => { load(); }, [load]);
 
-  async function toggleFavorite(item: LibraryItem) {
-    setItems(items.map((i) => (i.id === item.id ? { ...i, favorite: !i.favorite } : i)));
-    await api(`library/${item.id}/favorite`, { on: !item.favorite }).catch((e) => setError(errorMessage(t, e)));
-  }
+  const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
+  const fmt = useMemo(() => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'medium' }), [lang, me.timezone]);
+
   async function addStarter() {
     setError(''); setMessage('');
     try {
@@ -54,179 +46,130 @@ export default function LibraryPage({ me, onOpenPrices }: { me: Me; onOpenPrices
     } catch (e) { setError(errorMessage(t, e)); }
   }
 
+  const editorEl = editor && items && (
+    <ItemEditor me={me} target={editor} all={byId} staff={staff} onClose={() => setEditor(null)}
+      onSaved={(msg) => { setEditor(null); setMessage(msg); load(); }} onCopy={(it) => setEditor({ kind: it.kind, item: null, copyFrom: it })} />
+  );
+
+  if (!items) return <section className="card">{error ? <p role="alert" className="alert">{error}</p> : <p className="muted">…</p>}</section>;
+
+  if (kind) {
+    return (
+      <section className="card stack">
+        <LibraryTable me={me} kind={kind} items={items.filter((i) => i.kind === kind)} all={byId} canEdit={canEdit}
+          onBack={() => { setKind(null); setMessage(''); }} onEdit={(target) => setEditor(target)} onChanged={load}
+          message={message} setMessage={setMessage} />
+        {editorEl}
+      </section>
+    );
+  }
+
+  const count = (k: LibraryKind) => {
+    const mine = items.filter((i) => i.kind === k);
+    return { total: mine.length, active: mine.filter((i) => i.active).length, archived: mine.filter((i) => !i.active).length,
+      review: mine.filter((i) => i.needs_review && i.active).length };
+  };
+  const totals = { total: items.length, active: items.filter((i) => i.active).length, archived: items.filter((i) => !i.active).length,
+    review: items.filter((i) => i.needs_review && i.active).length, favorites: items.filter((i) => i.favorite).length,
+    used30: items.filter((i) => i.last_used_at && Date.now() - new Date(i.last_used_at).getTime() < 30 * 864e5).length };
+  const results = q.trim() ? items.filter((i) => i.active && matches(searchText(i), q)) : [];
+  const recentUsed = items.filter((i) => i.last_used_at && i.active).sort((a, b) => (b.last_used_at! > a.last_used_at! ? 1 : -1)).slice(0, 6);
+  const recentEdited = items.filter((i) => i.updated_at).sort((a, b) => (b.updated_at! > a.updated_at! ? 1 : -1)).slice(0, 6);
+  const openItem = (i: LibraryItem) => setEditor({ kind: i.kind, item: i });
+
   return (
-    <section className="card stack">
-      <div className="row"><h1>{t('navLibrary')}</h1>
+    <section className="stack library-home">
+      <div className="row">
+        <h1>{t('navLibrary')}</h1>
         {me.role === 'owner' && <button className="btn small" onClick={addStarter} title={t('starterHelp')}>{t('starterButton')}</button>}
       </div>
       <p className="muted small">{t('libraryIntro')} {onOpenPrices ? <button className="link" onClick={onOpenPrices}>{t('pricesLiveIn')}</button> : t('pricesLiveIn')}</p>
-      <div className="tabs" role="tablist">
-        {LIBRARY_KINDS.map((k) => (
-          <button key={k} role="tab" aria-selected={kind === k} onClick={() => { setKind(k); setQ(''); setMessage(''); }}>{t(`lib_${k}` as TextKey)}</button>
-        ))}
-      </div>
-      <div className="row start">
-        <input className="grow" type="search" placeholder={t('librarySearch')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} />{t('showArchived')}</label>
-        {canEdit && <button className="btn primary" onClick={() => setEditing('new')}>+ {t('addItem')}</button>}
-      </div>
       {message && <p role="status" className="ok">{message}</p>}
       {error && <p role="alert" className="alert">{error}</p>}
-      <ul className="library-list">
-        {items.map((item) => (
-          <li key={item.id} className={item.active ? '' : 'dimmed'}>
-            <button className={`star ${item.favorite ? 'on' : ''}`} aria-pressed={item.favorite} aria-label={t('favorite')} onClick={() => toggleFavorite(item)}>★</button>
-            <div className="grow">
-              <div className="row start">
-                <strong>{item.name}</strong>
-                {item.needs_review && <span className="status-tag sub-expired">{t('needsReview')}</span>}
-                {!item.active && <span className="status-tag sub-suspended">{t('archived')}</span>}
+
+      <div className="kpis">
+        <Kpi label={t('kpiTotal')} value={totals.total} />
+        <Kpi label={t('kpiActive')} value={totals.active} tone="green" />
+        <Kpi label={t('kpiReview')} value={totals.review} tone={totals.review ? 'amber' : undefined} />
+        <Kpi label={t('archived')} value={totals.archived} tone="gray" />
+        <Kpi label={t('kpiFavorites')} value={totals.favorites} tone="gold" />
+        <Kpi label={t('kpiUsed30')} value={totals.used30} />
+      </div>
+
+      <div className="unified-search">
+        <input type="search" className="big-search" placeholder={t('unifiedSearch')} value={q} onChange={(e) => setQ(e.target.value)}
+          aria-label={t('unifiedSearch')} />
+        {q.trim() && (
+          <div className="card search-results" role="listbox">
+            {results.length === 0 && <p className="muted">{t('noResults')}</p>}
+            {LIBRARY_KINDS.filter((k) => results.some((i) => i.kind === k)).map((k) => (
+              <div key={k}>
+                <h4><KindIcon kind={k} size={16} /> {t(`lib_${k}` as TextKey)} <span className="muted small num">({results.filter((i) => i.kind === k).length})</span></h4>
+                <ul>
+                  {results.filter((i) => i.kind === k).slice(0, 6).map((i) => (
+                    <li key={i.id}><button className="result" onClick={() => openItem(i)}>
+                      <Highlight text={i.name} query={q} />
+                      {Boolean(i.data.name_en) && <span className="muted small" dir="ltr"> · <Highlight text={String(i.data.name_en)} query={q} /></span>}
+                      <span className="muted small"> · {summaryLine(i, t)}</span>
+                    </button></li>
+                  ))}
+                </ul>
               </div>
-              <div className="muted small">{summary(item, t)}</div>
-            </div>
-            {item.usage_count > 0 && <span className="muted small num">{t('usedTimes').replace('{n}', String(item.usage_count))}</span>}
-            {canEdit && <button className="btn small ghost" onClick={() => setEditing(item)}>{t('edit')}</button>}
-          </li>
-        ))}
-        {items.length === 0 && <li className="muted">{q ? t('noResults') : t('libraryEmpty')}</li>}
-      </ul>
-      {editing && <ItemDialog kind={kind} item={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
-        onSaved={() => { setEditing(null); setMessage(t('saved')); load(); }} />}
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="lib-cards">
+        {LIBRARY_KINDS.map((k) => {
+          const c = count(k);
+          return (
+            <article key={k} className={`lib-card kind-${k}`} role="button" tabIndex={0} onClick={() => setKind(k)}
+              onKeyDown={(e) => { if (e.key === 'Enter') setKind(k); }} aria-label={t(`lib_${k}` as TextKey)}>
+              <div className="lib-card-head">
+                <span className="lib-icon"><KindIcon kind={k} /></span>
+                <div className="grow"><h3>{t(`lib_${k}` as TextKey)}</h3><p className="muted small">{t(`libDesc_${k}` as TextKey)}</p></div>
+                {canEdit && <button className="btn small primary quick-add" aria-label={`${t('addItem')} — ${t(`lib_${k}` as TextKey)}`}
+                  onClick={(e) => { e.stopPropagation(); setEditor({ kind: k, item: null }); }}>+</button>}
+              </div>
+              <div className="lib-card-stats">
+                <span><b className="num">{c.total}</b>{t('kpiTotalShort')}</span>
+                <span><b className="num">{c.active}</b>{t('kpiActiveShort')}</span>
+                <span><b className="num">{c.archived}</b>{t('archived')}</span>
+                <span className={c.review ? 'needs' : ''}><b className="num">{c.review}</b>{t('kpiReviewShort')}</span>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="two-cols">
+        <RecentList title={t('recentUsed')} items={recentUsed} empty={t('recentEmpty')} onOpen={openItem}
+          meta={(i) => `${t(`lib_${i.kind}` as TextKey)} · ${t('usedTimes').replace('{n}', String(i.usage_count))}`} />
+        <RecentList title={t('recentEdited')} items={recentEdited} empty={t('recentEmpty')} onOpen={openItem}
+          meta={(i) => `${t(`lib_${i.kind}` as TextKey)} · ${fmt.format(new Date(i.updated_at!))}${i.updated_by && staff[String(i.updated_by)] ? ` · ${staff[String(i.updated_by)]}` : ''}`} />
+      </div>
+      {editorEl}
     </section>
   );
 }
 
-function summary(item: LibraryItem, t: (k: TextKey) => string): string {
-  const d = item.data as Record<string, string | number | boolean | unknown[] | null>;
-  const first = (s: unknown) => String(s ?? '').split('\n')[0].slice(0, 120);
-  const code = d.chart_code ? t(`code_${d.chart_code}` as TextKey) : '';
-  switch (item.kind) {
-    case 'diagnosis': return [code, d.category].filter(Boolean).join(' · ');
-    case 'procedure': return [item.price ? `${formatMoney(item.price)} ${item.currency}` : t('noPriceLinked'), code,
-      d.minutes ? `${d.minutes} ${t('minutesShort')}` : '', d.needs_lab ? t('needsLab') : '',
-      d.follow_up_days ? t('followUpAfter').replace('{n}', String(d.follow_up_days)) : ''].filter(Boolean).join(' · ');
-    case 'medication': return [d.strength, d.dose, d.frequency, d.duration].filter(Boolean).join(' · ');
-    case 'lab': return [d.phone, d.contact, d.turnaround_days ? t('daysTurnaround').replace('{n}', String(d.turnaround_days)) : ''].filter(Boolean).join(' · ');
-    case 'template': return `${(d.steps as unknown[]).length} ${t('stepsCount')} · ${first(d.description)}`;
-    default: return first(d.body);
-  }
+function Kpi({ label, value, tone }: { label: string; value: number; tone?: 'green' | 'amber' | 'gray' | 'gold' }) {
+  return <div className={`kpi ${tone ?? ''}`}><b className="num">{value}</b><span>{label}</span></div>;
 }
 
-function ItemDialog({ kind, item, onClose, onSaved }: { kind: LibraryKind; item: LibraryItem | null; onClose: () => void; onSaved: () => void }) {
-  const { t } = useLang();
-  const [name, setName] = useState(item?.name ?? '');
-  const [data, setData] = useState<Data>({ ...EMPTY[kind], ...(item?.data ?? {}) });
-  const [active, setActive] = useState(item?.active ?? true);
-  const [services, setServices] = useState<Service[]>([]);
-  const [linked, setLinked] = useState<Record<string, LibraryItem[]>>({});
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const set = (key: string, value: unknown) => setData({ ...data, [key]: value });
-  const str = (key: string) => String(data[key] ?? '');
-  const num = (key: string) => (data[key] === null || data[key] === undefined ? '' : String(data[key]));
-  const toNum = (v: string) => (v === '' ? null : Number(v));
-
-  useEffect(() => {
-    if (kind === 'procedure') {
-      api<Service[]>('services').then(setServices).catch(() => {});
-      Promise.all(['instruction', 'consent'].map((k) => api<LibraryItem[]>(`library?kind=${k}`)))
-        .then(([instruction, consent]) => setLinked({ instruction, consent })).catch(() => {});
-    }
-    if (kind === 'template') api<LibraryItem[]>('library?kind=procedure').then((procedure) => setLinked({ procedure })).catch(() => {});
-  }, [kind]);
-
-  async function save() {
-    setBusy(true); setError('');
-    try {
-      if (item) await api(`library/${item.id}`, { name, data, active });
-      else await api('library', { kind, name, data });
-      onSaved();
-    } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
-  }
-
-  const text = (key: string, label: TextKey, max = 150) => (
-    <label>{t(label)}<input maxLength={max} value={str(key)} onChange={(e) => set(key, e.target.value)} /></label>
-  );
-  const area = (key: string, label: TextKey, rows = 6, required = false) => (
-    <label className="wide">{t(label)}<textarea rows={rows} required={required} value={str(key)} onChange={(e) => set(key, e.target.value)} /></label>
-  );
-  const select = (key: string, label: TextKey, options: { value: string | number; label: string }[]) => (
-    <label>{t(label)}
-      <select value={num(key)} onChange={(e) => set(key, e.target.value === '' ? (key === 'chart_code' ? '' : null) : (key === 'chart_code' ? e.target.value : Number(e.target.value)))}>
-        <option value="">—</option>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </label>
-  );
-  const steps = (data.steps as { procedure_id: number; phase: number; per_tooth: boolean; note: string }[]) ?? [];
-
+function RecentList({ title, items, empty, onOpen, meta }: { title: string; items: LibraryItem[]; empty: string; onOpen: (i: LibraryItem) => void; meta: (i: LibraryItem) => ReactNode }) {
   return (
-    <Modal title={item ? t('edit') : `${t('addItem')} — ${t(`lib_${kind}` as TextKey)}`} onClose={onClose}>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        {error && <p role="alert" className="alert">{error}</p>}
-        {item?.needs_review && <p className="warning">{t('reviewHint')}</p>}
-        <label>{t('itemName')} *<input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <div className="form inline">
-          {kind === 'diagnosis' && <>
-            {select('chart_code', 'chartSymbol', CODE_ORDER.filter((c) => PROBLEMS.has(c)).map((c) => ({ value: c, label: t(`code_${c}` as TextKey) })))}
-            {text('category', 'category', 80)}{area('notes', 'notesLabel', 3)}
-          </>}
-          {kind === 'procedure' && <>
-            {select('service_id', 'priceListItem', services.map((s) => ({ value: s.id, label: `${s.name} — ${formatMoney(s.price)} ${s.currency}` })))}
-            {select('chart_code', 'chartSymbol', CODE_ORDER.filter((c) => !PROBLEMS.has(c) && c !== 'missing').map((c) => ({ value: c, label: t(`code_${c}` as TextKey) })))}
-            {text('category', 'category', 80)}
-            <label>{t('estMinutes')}<input type="number" min={1} max={600} value={num('minutes')} onChange={(e) => set('minutes', toNum(e.target.value))} /></label>
-            <label>{t('followUpDays')}<input type="number" min={1} max={730} value={num('follow_up_days')} onChange={(e) => set('follow_up_days', toNum(e.target.value))} /></label>
-            {select('instruction_id', 'lib_instruction', (linked.instruction ?? []).map((i) => ({ value: i.id, label: i.name })))}
-            {select('consent_id', 'lib_consent', (linked.consent ?? []).map((i) => ({ value: i.id, label: i.name })))}
-            <label className="check"><input type="checkbox" checked={!!data.needs_lab} onChange={(e) => set('needs_lab', e.target.checked)} />{t('needsLab')}</label>
-          </>}
-          {kind === 'medication' && <>
-            {text('generic', 'generic')}{text('form', 'medForm', 60)}{text('strength', 'strength', 60)}{text('dose', 'dose', 100)}
-            {text('route', 'route', 60)}{text('frequency', 'frequency', 100)}{text('duration', 'medDuration', 100)}
-            <label className="wide">{t('allergensLabel')}
-              <input value={(data.allergens as string[]).join('، ')} onChange={(e) => set('allergens', e.target.value.split(/[,،]/).map((s) => s.trim()))} />
-              <span className="muted small">{t('allergensHelp')}</span></label>
-            {area('instructions', 'instructionsLabel', 3)}
-          </>}
-          {kind === 'lab' && <>
-            {text('phone', 'phone', 40)}{text('contact', 'contactPerson', 120)}
-            <label>{t('turnaroundDays')}<input type="number" min={1} max={120} value={num('turnaround_days')} onChange={(e) => set('turnaround_days', toNum(e.target.value))} /></label>
-            {text('address', 'address', 300)}{area('notes', 'notesLabel', 3)}
-          </>}
-          {kind === 'note' && <>{text('category', 'category', 80)}{area('body', 'textLabel', 5, true)}</>}
-          {kind === 'instruction' && area('body', 'textLabel', 10, true)}
-          {kind === 'consent' && <>
-            {area('body', 'textLabel', 12, true)}
-            <p className="muted small wide">{t('consentPlaceholders')}</p>
-            <label className="check"><input type="checkbox" checked={!!data.guardian_allowed} onChange={(e) => set('guardian_allowed', e.target.checked)} />{t('guardianAllowed')}</label>
-          </>}
-          {kind === 'template' && <>
-            {area('description', 'descriptionLabel', 2)}
-            <div className="wide stack">
-              {steps.map((s, i) => (
-                <div key={i} className="row start rule-form">
-                  <select required value={s.procedure_id || ''} onChange={(e) => set('steps', steps.map((x, j) => (j === i ? { ...x, procedure_id: Number(e.target.value) } : x)))}>
-                    <option value="">{t('lib_procedure')}…</option>
-                    {(linked.procedure ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                  <label className="inline-label">{t('phase')}<input type="number" min={1} max={20} value={s.phase}
-                    onChange={(e) => set('steps', steps.map((x, j) => (j === i ? { ...x, phase: Number(e.target.value) || 1 } : x)))} /></label>
-                  <label className="check"><input type="checkbox" checked={s.per_tooth}
-                    onChange={(e) => set('steps', steps.map((x, j) => (j === i ? { ...x, per_tooth: e.target.checked } : x)))} />{t('perTooth')}</label>
-                  <button type="button" className="btn small ghost" onClick={() => set('steps', steps.filter((_, j) => j !== i))}>{t('chartRemove')}</button>
-                </div>
-              ))}
-              <div><button type="button" className="btn small" onClick={() => set('steps', [...steps, { procedure_id: 0, phase: (steps.at(-1)?.phase ?? 0) + 1, per_tooth: true, note: '' }])}>+ {t('addStep')}</button></div>
-            </div>
-          </>}
-        </div>
-        {item && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />{t('activeItem')}</label>}
-        <div className="row start">
-          <button className="btn primary" disabled={busy}>{t('save')}</button>
-          <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
-        </div>
-      </form>
-    </Modal>
+    <div className="card">
+      <h3>{title}</h3>
+      {items.length === 0 ? <p className="muted small">{empty}</p> : (
+        <ul className="recent">
+          {items.map((i) => (
+            <li key={i.id}><button className="result" onClick={() => onOpen(i)}><KindIcon kind={i.kind} size={16} /> <strong>{i.name}</strong>
+              <span className="muted small"> · {meta(i)}</span></button></li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

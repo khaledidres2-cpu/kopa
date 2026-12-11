@@ -78,3 +78,38 @@ def test_starter_set_is_marked_for_review_and_never_duplicates(client):
     assert [m["name"] for m in client.get("/api/library", params={"kind": "medication"}).json()] == [mine["name"]]
     saved = client.post(f"/api/library/{rct['id']}", json={"name": rct["name"], "data": rct["data"]}).json()
     assert saved["needs_review"] is False                                              # reviewed once a person saves it
+
+
+def test_dashboard_data_history_links_and_bulk(client):
+    client.login_as("owner")
+    svc = client.post("/api/services", json={"name": "تاج", "price": "100", "currency": "SDG"}).json()
+    instr = add(client, "instruction", "بعد التاج", body="نص").json()
+    proc = add(client, "procedure", "تاجٌ زِركون", name_en="Zirconia crown", code="CR-1", service_id=svc["id"],
+               instruction_id=instr["id"]).json()
+    tpl = add(client, "template", "قالب", steps=[{"procedure_id": proc["id"], "phase": 1, "session": 2}]).json()
+    assert tpl["data"]["steps"][0]["session"] == 2
+    # search ignores tashkeel and finds English name and code
+    for q in ("تاج زركون", "zirconia", "cr-1"):
+        assert [i["name"] for i in client.get("/api/library", params={"kind": "procedure", "q": q}).json()] == ["تاجٌ زِركون"], q
+    everything = client.get("/api/library/all").json()
+    assert {i["kind"] for i in everything["items"]} >= {"procedure", "instruction", "template"}
+    mine = next(i for i in everything["items"] if i["id"] == proc["id"])
+    assert mine["created_by"] and mine["created_at"] and everything["staff"][str(mine["created_by"])]
+    client.post(f"/api/library/{proc['id']}", json={"name": "تاج زركون", "data": {**proc["data"], "minutes": 40}})
+    history = client.get(f"/api/library/{proc['id']}/history").json()
+    assert [h["action"] for h in history] == ["library.update", "library.create"]
+    assert history[0]["before"]["name"] == "تاجٌ زِركون" and history[0]["after"]["data"]["minutes"] == 40
+    links = {l["kind"]: l for l in client.get(f"/api/library/{proc['id']}/links").json()}
+    assert links["template"]["names"] == ["قالب"] and links["price"]["names"] == ["تاج"]
+    assert client.get(f"/api/library/{instr['id']}/links").json()[0]["names"] == ["تاج زركون"]
+    ids = [proc["id"], instr["id"]]
+    assert client.post("/api/library/bulk", json={"ids": ids, "action": "archive"}).json()["updated"] == 2
+    assert client.get("/api/library", params={"kind": "procedure"}).json() == []
+    client.post("/api/library/bulk", json={"ids": ids, "action": "favorite"})
+    assert all(i["favorite"] for i in client.get("/api/library/all").json()["items"] if i["id"] in ids)
+    client.login_as("reception")
+    assert client.post("/api/library/bulk", json={"ids": ids, "action": "activate"}).status_code == 403
+    assert client.post("/api/library/bulk", json={"ids": ids, "action": "favorite"}).status_code == 200
+    assert client.get(f"/api/library/{proc['id']}/history").status_code == 403
+    client.login_as("owner", clinic=2)
+    assert client.post("/api/library/bulk", json={"ids": ids, "action": "favorite"}).status_code == 404

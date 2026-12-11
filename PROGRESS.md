@@ -45,3 +45,11 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Completion (plan screen OR chart) keeps both in sync, resolves chart problems, and prepares aftercare-print + follow-up-booking tasks (due = today + follow_up_days, booking window opens on that date). Cancel/close needs a reason and removes the linked marks.
 - `GET /patients/{id}/billable` = completed, unbilled items for the finance phase (nothing billed now).
 - Tests: tests/test_plans.py (3) on SQLite + PostgreSQL; browser-checked (template on tooth 36, surfaces, alternatives, acceptance, completion, follow-up booking, chart sync, print).
+
+## Libraries upgrade (Khaled's brief, sections 1–4 + start of 5; the file he sent was cut off there)
+- Dashboard: 6 live KPIs, 8 cards (icon, description, total/active/archived/to-review, quick add), recently used + recently edited.
+- One search across all 8 libraries + per-library instant search, all on the device (`GET /library/all` once): Arabic/English name, code, category; ignores hamza variants and tashkeel; highlights matches.
+- Per-library tables with their own columns: sort, status/category/kind filters, saved personal filters, show/hide columns, multi-select + bulk (favourite, reviewed, archive, reactivate), quick-action menu, pages of 25, table/cards toggle. Preferences per person on the device.
+- Side-panel editor: grouped fields, live checks (required, ranges, exact duplicate blocked, similar names warned), preview (consent/instructions filled with sample values), draft auto-save + restore, copy as new, unsaved-changes warning, created/edited by & when, readable change history (audit), where-used links.
+- Template builder: phases as columns, sessions inside, drag-and-drop + ↑↓/phase buttons (touch/keyboard), add steps from the library, live totals (steps, phases, minutes, price).
+- Backend: migration 0014 (library created_at, updated_by), fields name_en/code on every kind, step `session`, `/library/all`, `/{id}/history`, `/{id}/links`, `/library/bulk`. Tests: test_library.py (+1). Browser-checked.

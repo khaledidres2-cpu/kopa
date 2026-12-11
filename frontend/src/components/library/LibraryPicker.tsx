@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, formatMoney } from '../../api';
 import { useLang } from '../../i18n';
-import type { LibraryItem, LibraryKind } from './LibraryPage';
+import type { LibraryItem, LibraryKind } from './libraryMeta';
 
 /** Pick from a library: favourites and most used first, type to search. */
 export default function LibraryPicker({ kind, value, onPick, placeholder }: {

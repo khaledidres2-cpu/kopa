@@ -118,6 +118,17 @@ def patient_alerts(db: Session, p: Patient, today: date, now: datetime) -> list[
     return out
 
 
+def _progress(db: Session, p: Patient) -> dict:
+    """Accepted plans: done / all (cancelled items left out)."""
+    rows = db.execute(select(TreatmentItem.status, func.count(TreatmentItem.id)).join(TreatmentPlan, TreatmentPlan.id == TreatmentItem.plan_id)
+                      .where(TreatmentPlan.tenant_id == p.tenant_id, TreatmentPlan.patient_id == p.id,
+                             TreatmentPlan.status.in_(("accepted", "completed")), TreatmentItem.status != "cancelled")
+                      .group_by(TreatmentItem.status)).all()
+    counts = dict(rows)
+    total = sum(counts.values())
+    return {"done": counts.get("completed", 0), "total": total}
+
+
 @router.get("/patients/{patient_id:int}/brief")
 def brief(patient_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Everything the doctor needs at the chair, in one call."""
@@ -145,6 +156,7 @@ def brief(patient_id: int, user: User = Depends(current_user), db: Session = Dep
         "next_items": [{"id": i.id, "name": i.name, "tooth": i.tooth, "surfaces": i.surfaces, "phase": i.phase,
                         "priority": i.priority, "plan_id": i.plan_id} for i in planned[:8]],
         "planned_count": len(planned),
+        "plan_progress": _progress(db, p),
         "tasks": [{"id": t.id, "kind": t.kind, "title": t.title, "due_date": t.due_date.isoformat() if t.due_date else None} for t in tasks[:8]],
         "notes": [{"id": n.id, "body": n.body, "tooth": n.tooth, "at": iso(n.created_at), "by": who.get(n.author_id, "")} for n in notes],
         "labs": [{"id": o.id, "code": f"LAB-{o.number:06d}", "title": o.title, "status": o.status, "due_on": o.due_on.isoformat() if o.due_on else None} for o in labs],

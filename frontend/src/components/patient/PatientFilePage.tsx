@@ -1,3 +1,4 @@
+import { remember } from '../../lib/recent';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
@@ -45,7 +46,8 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
 
   useEffect(() => {
     setFile(null); setTab((initialTab as Tab) || 'details');
-    api<PatientFile>(`patients/${patientId}`).then(setFile).catch((e) => setError(errorMessage(t, e)));
+    api<PatientFile>(`patients/${patientId}`).then((f) => { setFile(f); remember(me.id, { kind: 'patient', id: f.id, label: f.name, sub: f.phone }); })
+      .catch((e) => setError(errorMessage(t, e)));
     if (can('patients.medical')) api<Brief>(`patients/${patientId}/brief`).then((b) => setAlerts(b.alerts.filter((a) => a.code !== 'allergy'))).catch(() => setAlerts([]));
   }, [patientId]);
 
@@ -262,7 +264,7 @@ function AllergiesTab({ file, editable, busy, onAdd, onRemove }: { file: Patient
   );
 }
 
-function AttachmentsTab({ patientId, canUpload, canDelete, format }: { patientId: number; canUpload: boolean; canDelete: boolean; format: (d: string) => string }) {
+export function AttachmentsTab({ patientId, canUpload, canDelete, format }: { patientId: number; canUpload: boolean; canDelete: boolean; format: (d: string) => string }) {
   const { t } = useLang();
   const [items, setItems] = useState<Attachment[]>([]);
   const [category, setCategory] = useState<Attachment['category']>('xray');

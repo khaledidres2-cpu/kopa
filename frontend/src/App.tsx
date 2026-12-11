@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { LangContext, makeTranslate, roleLabel, type Lang, type TextKey } from './i18n';
 import type { Me, Patient, Room } from './types';
@@ -10,13 +10,15 @@ import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
 import SetupPage from './components/setup/SetupPage';
 import PatientFilePage from './components/patient/PatientFilePage';
-import QuickSearch from './components/patient/QuickSearch';
+import QuickSearch, { type QuickSearchHandle } from './components/patient/QuickSearch';
+import { AssistantHome, NotificationBell, OwnerHome, ReceptionPanel, type Go } from './components/workspace/Homes';
+import { clearRecent, remember, type RecentItem } from './lib/recent';
 import CalendarPage from './components/calendar/CalendarPage';
 import { QuickBooking } from './components/calendar/Dialogs';
 import DisplayScreen from './components/display/DisplayScreen';
 import AdminApp from './components/admin/AdminApp';
 import LibraryPage from './components/library/LibraryPage';
-import LabCenter, { LabAlertBanner } from './components/lab/LabCenter';
+import LabCenter from './components/lab/LabCenter';
 import ReportsPage from './components/clinical/ReportsPage';
 import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
@@ -25,7 +27,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'today' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -43,6 +45,8 @@ export default function App() {
   const [page, setPage] = useState<Page>('home');
   const [patientId, setPatientId] = useState<number | null>(null);
   const [patientTab, setPatientTab] = useState<string | null>(null);
+  const [labOrder, setLabOrder] = useState<number | null>(null);
+  const search = useRef<QuickSearchHandle>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [newPatientOpen, setNewPatientOpen] = useState(false);
@@ -88,7 +92,7 @@ export default function App() {
     // Nothing about this person's day stays on the device.
     clearOutbox();
     clearCopy();
-    if (me) clearAllDrafts(me.id);
+    if (me) { clearAllDrafts(me.id); clearRecent(me.id); }
     setOutboxOwner(null);
     setMe(null);
     setRooms([]);
@@ -99,6 +103,25 @@ export default function App() {
     setPatientId(id); setPatientTab(tab ?? null);
     setPage('patient');
   }
+  function openLab(id: number) { setLabOrder(id); setPage('lab'); }
+  function openFound(item: RecentItem) {
+    if (me) remember(me.id, item);
+    if (item.kind === 'lab') openLab(item.id); else openPatient(item.id);
+  }
+  const go: Go = { page: (p) => setPage(p), patient: openPatient, lab: openLab };
+
+  // Keyboard shortcuts: "/" search, Alt+N new patient, Alt+B new booking (ignored while typing or inside a window).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (!me || el.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal-backdrop')) return;
+      if (e.key === '/' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); search.current?.focus(); }
+      else if (e.altKey && e.code === 'KeyN' && me.permissions.includes('patients.create' as never)) { e.preventDefault(); setNewPatientOpen(true); }
+      else if (e.altKey && e.code === 'KeyB' && me.permissions.includes('appointments.book' as never)) { e.preventDefault(); setBooking({}); }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [me]);
 
   const can = (permission: string) => me?.permissions.includes(permission as never) ?? false;
   const isOwner = me?.role === 'owner';
@@ -106,6 +129,7 @@ export default function App() {
   // Menu items appear only for what this person may use (the API enforces the same rules).
   const menu: { page: Page; label: TextKey; show: boolean }[] = [
     { page: 'home', label: 'navHome', show: true },
+    { page: 'today', label: 'navToday', show: isOwner },
     { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
@@ -142,7 +166,7 @@ export default function App() {
     <LangContext.Provider value={{ lang, t }}>
       <header className="topbar">
         <strong className="brand">{t('appName')}</strong>
-        {me && can('patients.view') && !inWizard && <QuickSearch onOpen={openPatient} />}
+        {me && (can('patients.view') || can('lab.view')) && !inWizard && <QuickSearch ref={search} me={me} onOpen={openFound} />}
         {me && !inWizard && (
           <div className="row quick-actions">
             {can('patients.create') && <button className="btn light-solid" onClick={() => setNewPatientOpen(true)}>+ {t('newPatient')}</button>}
@@ -152,6 +176,7 @@ export default function App() {
         <div className="row">
           <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
           <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
+          {me && !inWizard && <NotificationBell me={me} go={go} reloadKey={`${page}-${reloadKey}`} />}
           {me && <button className="btn ghost light" onClick={signOut}>{t('signOut')}</button>}
         </div>
       </header>
@@ -180,7 +205,7 @@ export default function App() {
               const current = page === m.page && !inWizard;
               return (
               <button key={m.page} className={`nav-item ${current ? 'current' : ''}`}
-                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => setPage(m.page)}>
+                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setPage(m.page); }}>
                 {t(m.label)}
               </button>
               );
@@ -193,10 +218,14 @@ export default function App() {
               <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
                 onFinished={async () => { await loadSession(); setPage('home'); }} />
             ) : <>
-            {page === 'home' && can('lab.view') && <LabAlertBanner onOpen={() => setPage('lab')} />}
-            {page === 'home' && (me.role === 'doctor'
-              ? <DoctorPage me={me} rooms={rooms} onOpenPatient={openPatient} />
-              : <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />)}
+            {page === 'home' && (me.role === 'doctor' ? <DoctorPage me={me} rooms={rooms} onOpenPatient={openPatient} />
+              : me.role === 'owner' ? <OwnerHome me={me} go={go} />
+              : me.role === 'assistant' ? <AssistantHome me={me} go={go} />
+              : <>
+                {can('appointments.view') && <ReceptionPanel me={me} go={go} reloadKey={reloadKey} />}
+                <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />
+              </>)}
+            {page === 'today' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
             {page === 'patients' && can('patients.view') && (
               <PatientsPage me={me} reloadKey={reloadKey} onOpen={openPatient} onNew={() => setNewPatientOpen(true)}
                 onBook={(patient) => setBooking({ patient })} />
@@ -205,7 +234,7 @@ export default function App() {
             {page === 'patient' && patientId !== null && (
               <PatientFilePage key={`${patientId}-${patientTab}`} me={me} patientId={patientId} rooms={rooms} initialTab={patientTab} onBack={() => setPage('home')} />
             )}
-            {page === 'lab' && (can('lab.view') || can('lab.costs')) && <LabCenter me={me} rooms={rooms} onOpenPatient={openPatient} />}
+            {page === 'lab' && (can('lab.view') || can('lab.costs')) && <LabCenter me={me} rooms={rooms} onOpenPatient={openPatient} openOrderId={labOrder} />}
             {page === 'reports' && <ReportsPage me={me} onOpenPatient={openPatient} />}
             {page === 'users' && isOwner && <UsersPage myEmail={me.email} />}
             {page === 'permissions' && isOwner && <PermissionsPage />}

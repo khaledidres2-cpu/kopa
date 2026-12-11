@@ -10,6 +10,7 @@ export type Brief = {
   endo: { id: number; tooth: number }[];
   perio: { date: string; bop_pct: number | null; sites_6: number; max_cal: number | null } | null;
   last_rx: { at: string; drugs: string[] } | null;
+  plan_progress: { done: number; total: number };
 };
 
 const ICON = { danger: '⚠', warn: '◐', info: 'ⓘ' };

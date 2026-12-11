@@ -17,8 +17,8 @@ type Filters = { q: string; status: string; lab: string; doctor: string; work: s
 const NO_FILTERS: Filters = { q: '', status: '', lab: '', doctor: '', work: '', from: '', to: '', closed: false };
 
 /** KOPA Smart Lab Management Center. With `patientId` it is the lab list inside a patient file. */
-export default function LabCenter({ me, rooms, patientId, onOpenPatient }: {
-  me: Me; rooms: Room[]; patientId?: number; onOpenPatient?: (id: number) => void;
+export default function LabCenter({ me, rooms, patientId, onOpenPatient, openOrderId }: {
+  me: Me; rooms: Room[]; patientId?: number; onOpenPatient?: (id: number) => void; openOrderId?: number | null;
 }) {
   const { t } = useLang();
   const can = (p: string) => me.role === 'owner' || me.permissions.includes(p as never);
@@ -27,7 +27,8 @@ export default function LabCenter({ me, rooms, patientId, onOpenPatient }: {
   const [alerts, setAlerts] = useState<LabAlerts | null>(null);
   const [view, setView] = useState<View>(patientId ? 'table' : (me.role === 'owner' || me.permissions.includes('lab.view' as never)) ? 'board' : 'stats');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(openOrderId ?? null);
+  useEffect(() => { if (openOrderId) setOpenId(openOrderId); }, [openOrderId]);
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState<{ order: LabOrder; to: LabStatus } | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);

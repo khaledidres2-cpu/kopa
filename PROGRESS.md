@@ -115,3 +115,8 @@ E-signatures: recorded in-app; NOT presented as legally certified until Khaled c
 - Upgrade path: Phase 1 restore point (3c17f1c, migration 0010) with data → current head 0019: OK, `alembic check` clean.
 - Offline coverage of Phase 2: new lab orders and clinical notes queue in the outbox (device key → never doubled); perio charting, root canal records, prescriptions and treatment-plan drafts keep a device copy and send when back. Need a connection (by design): signing consents, approving/closing records, lab status moves, reports.
 - Phase 2 = units 1-11 done; waiting for Khaled's acceptance. No Phase 3 work without approval.
+
+## Unified Smart Workspaces (2026-12-12, before Phase 2 acceptance)
+- Server: `GET /api/workspace` (role-aware counts/lists, no medical details for reception, owner sees clinic + storage + subscription + latest actions); brief gains `plan_progress`. Test: tests/test_workspace.py (SQLite + PostgreSQL).
+- Interface: shared kit (Kit.tsx), Clinical Studio for doctors, owner executive home, reception follow-up panel, assistant home, notification bell, unified search (patients + LAB codes, favourites, recent), shortcuts. No DB change.
+- Checked in a browser: every owner KPI opens its page; studio tools open and close without stopping the session timer; bell and LAB search open the lab order; Alt+N; English/dark; mobile. No page errors.

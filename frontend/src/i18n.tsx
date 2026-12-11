@@ -33,6 +33,8 @@ const text = {
   end: ['النهاية', 'End'],
   clinicTime: ['بتوقيت العيادة', 'clinic time'],
   book: ['حجز', 'Book'],
+  errEndBeforeStart: ['وقت النهاية يجب أن يكون بعد وقت البداية. تحقق من التاريخ والساعة.', 'End time must be after the start time. Check the date and hour.'],
+  durationHint: ['تُضبط النهاية تلقائياً بعد نصف ساعة من البداية، ويمكنك تغييرها.', 'End is set 30 minutes after start automatically; you can change it.'],
   refresh: ['تحديث', 'Refresh'],
   noAppointments: ['لا توجد مواعيد', 'No appointments'],
   // statuses

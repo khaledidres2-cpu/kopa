@@ -61,8 +61,27 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
     }
   }
 
+  // Values are local clinic time "YYYY-MM-DDTHH:mm"; string order equals time order.
+  function addMinutes(value: string, minutes: number): string {
+    const d = new Date(value);
+    d.setMinutes(d.getMinutes() + minutes);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function changeStart(e: React.ChangeEvent<HTMLInputElement>) {
+    const start = e.target.value;
+    // Suggest a 30-minute visit whenever the end is empty or no longer after the start.
+    const end = start && (!form.end || form.end <= start) ? addMinutes(start, 30) : form.end;
+    setForm({ ...form, start, end });
+  }
+
   function book(event: React.FormEvent) {
     event.preventDefault();
+    if (form.end <= form.start) {
+      setError(t('errEndBeforeStart'));
+      return;
+    }
     // datetime-local gives "2027-01-01T09:00" with no zone; the API reads it as clinic time.
     run(() => api('appointments', {
       patient_id: Number(form.patient), room_id: Number(form.room), doctor_id: Number(form.doctor),
@@ -103,12 +122,13 @@ export default function AppointmentsPanel({ me, rooms, reloadKey }: Props) {
             </select>
           </label>
           <label>{t('start')} ({t('clinicTime')})
-            <input required type="datetime-local" value={form.start} onChange={set('start')} />
+            <input required type="datetime-local" value={form.start} onChange={changeStart} />
           </label>
           <label>{t('end')}
             <input required type="datetime-local" value={form.end} onChange={set('end')} />
           </label>
           <button className="btn primary" disabled={busy}>{t('book')}</button>
+          <p className="muted hint">{t('durationHint')}</p>
         </form>
       )}
 

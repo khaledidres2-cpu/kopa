@@ -80,3 +80,4 @@ input:focus, select:focus, .btn:focus-visible { outline: 2px solid var(--gold); 
 .status-called, .status-with_doctor { background: #d7efe5; color: var(--green-dark); }
 .status-completed { background: #e3e8e6; color: #33413b; }
 .status-cancelled, .status-no_show { background: #fbe2df; color: #8a1c12; }
+.hint { grid-column: 1 / -1; margin: 0; font-size: 13px; }

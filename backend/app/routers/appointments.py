@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.deps import as_utc, audit, current_user, get_db, get_in_tenant, lock_clinic_schedule
@@ -15,18 +15,24 @@ from app.permissions import require_permission
 
 router = APIRouter(prefix="/api")
 
-# Which status can follow which. "called -> waiting" is the undo for a wrong call.
+# Which status can follow which. Steps marked "undo" fix a mistake:
+# waiting->booked (arrival by mistake), called->waiting (wrong call), reception->with_doctor
+# (session ended too early), completed->reception (visit closed too early, within UNDO_COMPLETE_MINUTES),
+# no_show->booked (patient did come).
 TRANSITIONS = {
     BOOKED: {WAITING, CANCELLED, NO_SHOW},
-    WAITING: {CALLED, CANCELLED, NO_SHOW},
+    WAITING: {CALLED, CANCELLED, NO_SHOW, BOOKED},
     CALLED: {WITH_DOCTOR, WAITING},
     WITH_DOCTOR: {AT_RECEPTION},
-    AT_RECEPTION: {COMPLETED},
+    AT_RECEPTION: {COMPLETED, WITH_DOCTOR},
+    COMPLETED: {AT_RECEPTION},
+    NO_SHOW: {BOOKED},
 }
-# Only the treating doctor ends the session. A doctor may only move their own patient
-# into and out of the chair. Everything else needs the "appointments.flow" permission.
-DOCTOR_ONLY = {AT_RECEPTION}
-DOCTOR_ALLOWED = {WITH_DOCTOR, AT_RECEPTION}
+UNDO_COMPLETE_MINUTES = 30
+# Only the treating doctor ends the session (with_doctor -> reception). A doctor may only move
+# their own patient into and out of the chair. Everything else needs "appointments.flow".
+DOCTOR_MOVES = {(CALLED, WITH_DOCTOR), (WITH_DOCTOR, AT_RECEPTION), (AT_RECEPTION, WITH_DOCTOR)}
+DOCTOR_ONLY_MOVES = {(WITH_DOCTOR, AT_RECEPTION)}
 
 
 class AppointmentInput(BaseModel):
@@ -51,10 +57,16 @@ def to_utc(value: datetime, clinic_tz: str) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def iso(value: datetime | None) -> str | None:
+    return as_utc(value).isoformat() if value else None
+
+
 def appointment_view(a: Appointment, patient_name: str | None = None) -> dict:
     view = {"id": a.id, "patient_id": a.patient_id, "room_id": a.room_id, "doctor_id": a.doctor_id,
             "assistant_id": a.assistant_id, "status": a.status,
-            "start": as_utc(a.start).isoformat(), "end": as_utc(a.end).isoformat()}
+            "start": as_utc(a.start).isoformat(), "end": as_utc(a.end).isoformat(),
+            "queue_number": a.queue_number, "queue_order": a.queue_order,
+            "called_at": iso(a.called_at), "status_changed_at": iso(a.status_changed_at)}
     if patient_name is not None:
         view["patient_name"] = patient_name
     return view
@@ -198,6 +210,92 @@ def move(appointment_id: int, data: MoveInput, user: User = Depends(current_user
     return appointment_view(appt)
 
 
+def room_busy(db: Session, appt: Appointment) -> bool:
+    return db.scalar(select(Appointment.id).where(
+        Appointment.tenant_id == appt.tenant_id, Appointment.id != appt.id,
+        Appointment.status.in_(IN_ROOM_STATUSES),
+        (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1)) is not None
+
+
+def next_queue_number(db: Session, tenant: Tenant) -> int:
+    """Daily numbers 1, 2, 3... per clinic, never reused the same day (clinic is locked by the caller)."""
+    today = datetime.now(ZoneInfo(tenant.timezone)).date()
+    if tenant.queue_date != today:
+        tenant.queue_date, tenant.queue_last = today, 0
+    tenant.queue_last += 1
+    return tenant.queue_last
+
+
+def apply_status(db: Session, user: User, appt: Appointment, new_status: str) -> None:
+    if new_status in IN_ROOM_STATUSES and room_busy(db, appt):  # never two patients in one room / with one doctor
+        raise HTTPException(409, "Room or doctor occupied")
+    previous = appt.status
+    now = datetime.now(timezone.utc)
+    if new_status == WAITING and previous == BOOKED:          # arrival: take a number, join the end of the line
+        tenant = db.get(Tenant, appt.tenant_id)
+        appt.queue_number = next_queue_number(db, tenant)
+        last = db.scalar(select(func.max(Appointment.queue_order)).where(
+            Appointment.tenant_id == appt.tenant_id, Appointment.room_id == appt.room_id, Appointment.status == WAITING))
+        appt.queue_order = (last or 0) + 1
+    if new_status == BOOKED:                                  # undo arrival / no-show
+        appt.queue_number = appt.queue_order = None
+    if new_status == CALLED:
+        appt.called_at = now
+    appt.status, appt.status_changed_at = new_status, now
+    audit(db, user, "appointment." + new_status, appt.id, previous=previous)
+
+
+class QueueAction(BaseModel):
+    action: str  # up | down | emergency | skip
+
+
+def waiting_line(db: Session, tenant_id: int, room_id: int) -> list[Appointment]:
+    return db.scalars(select(Appointment).where(
+        Appointment.tenant_id == tenant_id, Appointment.room_id == room_id, Appointment.status == WAITING)
+        .order_by(Appointment.queue_order, Appointment.id)).all()
+
+
+@router.post("/appointments/{appointment_id:int}/queue")
+def reorder(appointment_id: int, data: QueueAction, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Reception changes the waiting order: up/down, emergency (first), skip (last)."""
+    require_permission(db, user, "appointments.flow")
+    lock_clinic_schedule(db, user)
+    appt = get_in_tenant(db, Appointment, appointment_id, user)
+    if appt.status != WAITING:
+        raise HTTPException(409, "Only waiting patients can be reordered")
+    line = waiting_line(db, user.tenant_id, appt.room_id)
+    i = next(i for i, a in enumerate(line) if a.id == appt.id)
+    if data.action == "emergency":
+        line.insert(0, line.pop(i))
+    elif data.action == "skip":
+        line.append(line.pop(i))
+    elif data.action == "up" and i > 0:
+        line[i - 1], line[i] = line[i], line[i - 1]
+    elif data.action == "down" and i < len(line) - 1:
+        line[i + 1], line[i] = line[i], line[i + 1]
+    elif data.action not in ("up", "down"):
+        raise HTTPException(422, "Invalid action")
+    for position, a in enumerate(line, start=1):
+        a.queue_order = position
+    audit(db, user, "queue." + data.action, appt.id)
+    db.commit()
+    return [appointment_view(a) for a in line]
+
+
+@router.post("/rooms/{room_id:int}/call-next")
+def call_next(room_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """'Bring in the next patient' for a room — always pressed by reception, never automatic."""
+    require_permission(db, user, "appointments.flow")
+    lock_clinic_schedule(db, user)
+    get_in_tenant(db, Room, room_id, user)
+    line = waiting_line(db, user.tenant_id, room_id)
+    if not line:
+        raise HTTPException(404, "Nobody is waiting for this room")
+    apply_status(db, user, line[0], CALLED)
+    db.commit()
+    return appointment_view(line[0])
+
+
 @router.post("/appointments/{appointment_id:int}/status")
 def change_status(appointment_id: int, data: StatusInput, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
@@ -210,20 +308,14 @@ def change_status(appointment_id: int, data: StatusInput, user: User = Depends(c
         require_permission(db, user, "appointments.flow")
     if data.status not in TRANSITIONS.get(appt.status, set()):
         raise HTTPException(409, "Invalid transition")
-    if (data.status in DOCTOR_ONLY and user.role != DOCTOR) or \
-       (user.role == DOCTOR and data.status not in DOCTOR_ALLOWED):
+    move = (appt.status, data.status)
+    if (move in DOCTOR_ONLY_MOVES and user.role != DOCTOR) or (user.role == DOCTOR and move not in DOCTOR_MOVES):
         raise HTTPException(403, "Permission denied")
 
-    if data.status in IN_ROOM_STATUSES:  # never two patients in one room / with one doctor
-        busy = db.scalar(select(Appointment.id).where(
-            Appointment.tenant_id == user.tenant_id, Appointment.id != appt.id,
-            Appointment.status.in_(IN_ROOM_STATUSES),
-            (Appointment.room_id == appt.room_id) | (Appointment.doctor_id == appt.doctor_id)).limit(1))
-        if busy:
-            raise HTTPException(409, "Room or doctor occupied")
-
-    previous = appt.status
-    appt.status = data.status
-    audit(db, user, "appointment." + data.status, appt.id, previous=previous)
+    if appt.status == COMPLETED and data.status == AT_RECEPTION:
+        changed = as_utc(appt.status_changed_at) if appt.status_changed_at else None
+        if not changed or datetime.now(timezone.utc) - changed > timedelta(minutes=UNDO_COMPLETE_MINUTES):
+            raise HTTPException(409, "Too late to undo")
+    apply_status(db, user, appt, data.status)
     db.commit()
     return appointment_view(appt)

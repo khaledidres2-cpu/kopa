@@ -8,8 +8,11 @@ import ClinicStep from './ClinicStep';
 import ServicesStep from './ServicesStep';
 import SharesStep from './SharesStep';
 import PaymentsStep from './PaymentsStep';
+import DisplayStep from './DisplayStep';
 
-const STEPS: TextKey[] = ['stepClinic', 'stepRooms', 'stepStaff', 'stepServices', 'stepShares', 'stepPayments'];
+const WIZARD_STEPS: TextKey[] = ['stepClinic', 'stepRooms', 'stepStaff', 'stepServices', 'stepShares', 'stepPayments'];
+// Settings also holds options that are not needed to open the clinic.
+const SETTINGS_STEPS: TextKey[] = [...WIZARD_STEPS, 'stepDisplay'];
 
 type Props = {
   me: Me;
@@ -26,6 +29,7 @@ export default function SetupPage({ me, rooms, mode, onRoomsChanged, onFinished 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const wizard = mode === 'wizard';
+  const STEPS = wizard ? WIZARD_STEPS : SETTINGS_STEPS;
   const last = step === STEPS.length - 1;
 
   async function finish() {
@@ -40,6 +44,7 @@ export default function SetupPage({ me, rooms, mode, onRoomsChanged, onFinished 
     <ServicesStep key="services" />,
     <SharesStep key="shares" />,
     <PaymentsStep key="payments" />,
+    <DisplayStep key="display" />,
   ][step];
 
   return (

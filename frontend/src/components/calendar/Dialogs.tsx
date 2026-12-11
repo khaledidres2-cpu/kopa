@@ -162,7 +162,8 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
       <div className="actions">
         {me.permissions.includes('patients.view') && <button className="btn small" onClick={() => onOpenPatient(appt.patient_id)}>{t('patientFile')}</button>}
         {nextSteps(me, appt).map((s) => (
-          <button key={s} className="btn small primary" disabled={busy} onClick={() => run(`appointments/${appt.id}/status`, { status: s })}>{t(s)}</button>
+          <button key={s.to} className={`btn small ${s.undo ? 'ghost' : s.danger ? '' : 'primary'}`} disabled={busy}
+            onClick={() => run(`appointments/${appt.id}/status`, { status: s.to })}>{t(s.label)}</button>
         ))}
         {canMove(me, appt) && !moving && <button className="btn small ghost" onClick={() => setMoving(true)}>{t('reschedule')}</button>}
       </div>

@@ -1,26 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { errorMessage, useLang } from '../i18n';
+import { chime } from '../lib/chime';
 import { addDays, formatDay, minutesToHHMM, todayIn, zoned } from '../lib/clinicTime';
-import { nextSteps } from '../lib/visitFlow';
+import { nextSteps, type Step } from '../lib/visitFlow';
 import type { Appointment, Doctor, Me, Room } from '../types';
 
-/** Home page: today's visits per room, with the next step for each visit one click away. */
+const POLL_MS = 5000;
+
+/** Home page = reception's control panel for today: arrivals, each room's line, and the doctor's "room ready" alerts. */
 export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   me: Me; rooms: Room[]; reloadKey: number; onOpenPatient: (id: number) => void;
 }) {
   const { lang, t } = useLang();
   const today = todayIn(me.timezone);
+  const canFlow = me.permissions.includes('appointments.flow');
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [flags, setFlags] = useState<number[]>([]);
+  const [alerts, setAlerts] = useState<{ id: number; text: string }[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const previous = useRef<Map<number, string> | null>(null);
 
   async function load() {
     try {
       const [a, d] = await Promise.all([
         api<Appointment[]>(`appointments?date_from=${today}&date_to=${addDays(today, 1)}`), api<Doctor[]>('doctors')]);
+      // Doctor pressed "End session": tell reception straight away (sound + banner).
+      if (previous.current && canFlow) {
+        const fresh = a.filter((x) => x.status === 'reception' && previous.current!.get(x.id) === 'with_doctor');
+        if (fresh.length) {
+          chime(1);
+          setAlerts((list) => [...list, ...fresh.map((x) => ({
+            id: x.id, text: `${rooms.find((r) => r.id === x.room_id)?.name ?? ''} — ${t('roomReady')} (${x.patient_name})`,
+          }))]);
+        }
+      }
+      previous.current = new Map(a.map((x) => [x.id, x.status]));
       setAppointments(a); setDoctors(d);
       if (me.permissions.includes('patients.medical')) setFlags(await api<number[]>('patients/allergy-flags'));
       setError('');
@@ -28,51 +45,109 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   }
   useEffect(() => {
     load();
-    const timer = setInterval(load, 30000); // keep the day fresh until live updates arrive
+    const timer = setInterval(load, POLL_MS);
     return () => clearInterval(timer);
   }, [reloadKey]);
 
-  async function setStatus(a: Appointment, status: string) {
+  async function act(path: string, body: object) {
     setBusy(true);
-    try { await api(`appointments/${a.id}/status`, { status }); await load(); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+    try { await api(path, body); await load(); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
   }
 
   const active = appointments.filter((a) => a.status !== 'cancelled');
-  const count = (...s: string[]) => active.filter((a) => s.includes(a.status)).length;
+  const by = (...s: string[]) => active.filter((a) => s.includes(a.status));
+  const time = (a: Appointment) => minutesToHHMM(zoned(a.start, me.timezone).minutes);
+  const doctorName = (id: number) => doctors.find((d) => d.id === id)?.full_name ?? '';
+  const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? '';
+
+  // "Undo finish" is only possible for 30 minutes after the visit was closed.
+  const fresh = (a: Appointment) => !a.status_changed_at || Date.now() - new Date(a.status_changed_at).getTime() < 30 * 60000;
+  const buttons = (a: Appointment) => nextSteps(me, a).filter((s) => s.label !== 'undo_finish' || fresh(a)).map((s: Step) => (
+    <button key={s.to} className={`btn small ${s.undo ? 'ghost' : s.danger ? 'subtle' : 'primary'}`} disabled={busy}
+      onClick={() => act(`appointments/${a.id}/status`, { status: s.to })}>{t(s.label)}</button>
+  ));
+  const who = (a: Appointment, extra?: string) => (
+    <>
+      <button className="link" onClick={() => onOpenPatient(a.patient_id)}><strong>{a.patient_name}</strong></button>
+      {flags.includes(a.patient_id) && <span className="badge danger">⚠ {t('allergyWarning')}</span>}
+      <span className="muted small">{extra ?? doctorName(a.doctor_id)}</span>
+    </>
+  );
+
   const cards = [
     { label: t('todayAppointments'), value: active.filter((a) => a.status !== 'no_show').length },
-    { label: t('waitingNow'), value: count('waiting', 'called') },
-    { label: t('withDoctorNow'), value: count('with_doctor') },
-    { label: t('completedToday'), value: count('completed') },
+    { label: t('waitingNow'), value: by('waiting', 'called').length },
+    { label: t('withDoctorNow'), value: by('with_doctor').length },
+    { label: t('completedToday'), value: by('completed').length },
   ];
-  const visibleRooms = rooms.filter((r) => me.role !== 'doctor' && me.role !== 'assistant' || active.some((a) => a.room_id === r.id));
+  const showRoom = (r: Room) => (me.role !== 'doctor' && me.role !== 'assistant') || active.some((a) => a.room_id === r.id);
 
   return (
     <>
-      <div className="row">
-        <h1>{t('todayTitle')} <span className="muted small">{formatDay(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span></h1>
-      </div>
+      <h1>{t('todayTitle')} <span className="muted small">{formatDay(today, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span></h1>
+      {alerts.map((al) => (
+        <div key={al.id} className="ready-alert" role="alert">
+          <strong>🔔 {al.text}</strong>
+          <button className="btn small" onClick={() => setAlerts(alerts.filter((x) => x !== al))}>{t('dismiss')}</button>
+        </div>
+      ))}
       <div className="stat-cards">
         {cards.map((c) => <div key={c.label} className="stat"><span className="muted">{c.label}</span><strong className="num">{c.value}</strong></div>)}
       </div>
       {error && <p role="alert" className="alert">{error}</p>}
+
+      {by('booked').length > 0 && (
+        <section className="card">
+          <h2>{t('notArrived')}</h2>
+          <div className="visit-rows">
+            {by('booked').map((a) => (
+              <div key={a.id} className="visit-row">
+                <span className="num visit-time">{time(a)}</span>
+                <div className="visit-who">{who(a, `${roomName(a.room_id)} · ${doctorName(a.doctor_id)}`)}</div>
+                <div className="actions">{buttons(a)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="room-columns">
-        {visibleRooms.map((room) => {
-          const list = active.filter((a) => a.room_id === room.id);
+        {rooms.filter(showRoom).map((room) => {
+          const inRoom = by('called', 'with_doctor').filter((a) => a.room_id === room.id);
+          const line = by('waiting').filter((a) => a.room_id === room.id)
+            .sort((x, y) => (x.queue_order ?? 0) - (y.queue_order ?? 0));
           return (
             <section key={room.id} className="card room-day">
-              <h2>{room.name}</h2>
-              {list.length === 0 ? <p className="muted small">{t('noAppointments')}</p> : list.map((a) => (
+              <div className="row">
+                <h2>{room.name}</h2>
+                <span className={`badge ${inRoom.length ? 'status-with_doctor' : ''}`}>{inRoom.length ? t('roomBusy') : t('roomFree')}</span>
+              </div>
+              {canFlow && (
+                <button className="btn primary" disabled={busy || inRoom.length > 0 || line.length === 0}
+                  onClick={() => act(`rooms/${room.id}/call-next`, {})}>
+                  {t('callNext')}{line[0] ? ` — ${t('number')} ${line[0].queue_number}` : ''}
+                </button>
+              )}
+              {inRoom.map((a) => (
                 <article key={a.id} className={`visit status-${a.status}`}>
-                  <div className="row">
-                    <span className="num visit-time">{minutesToHHMM(zoned(a.start, me.timezone).minutes)}</span>
-                    <span className={`badge status-${a.status}`}>{t(a.status)}</span>
-                  </div>
-                  <button className="link" onClick={() => onOpenPatient(a.patient_id)}><strong>{a.patient_name}</strong></button>
-                  {flags.includes(a.patient_id) && <span className="badge danger">⚠ {t('allergyWarning')}</span>}
-                  <span className="muted small">{doctors.find((d) => d.id === a.doctor_id)?.full_name}</span>
+                  <div className="row"><span className="queue-no num">{a.queue_number ?? '—'}</span><span className={`badge status-${a.status}`}>{t(a.status)}</span></div>
+                  {who(a)}
+                  <div className="actions">{buttons(a)}</div>
+                </article>
+              ))}
+              <p className="muted small">{t('waitingLine')}: {line.length || t('noOneWaiting')}</p>
+              {line.map((a, i) => (
+                <article key={a.id} className="visit status-waiting">
+                  <div className="row"><span className="queue-no num">{a.queue_number}</span><span className="num muted small">{time(a)}</span></div>
+                  {who(a)}
                   <div className="actions">
-                    {nextSteps(me, a).map((s) => <button key={s} className="btn small" disabled={busy} onClick={() => setStatus(a, s)}>{t(s)}</button>)}
+                    {buttons(a)}
+                    {canFlow && <>
+                      <button className="btn small ghost" disabled={busy || i === 0} onClick={() => act(`appointments/${a.id}/queue`, { action: 'up' })} aria-label={t('moveUp')}>▲</button>
+                      <button className="btn small ghost" disabled={busy || i === line.length - 1} onClick={() => act(`appointments/${a.id}/queue`, { action: 'down' })} aria-label={t('moveDown')}>▼</button>
+                      <button className="btn small subtle" disabled={busy || i === 0} onClick={() => act(`appointments/${a.id}/queue`, { action: 'emergency' })}>{t('emergency')}</button>
+                      <button className="btn small ghost" disabled={busy || i === line.length - 1} onClick={() => act(`appointments/${a.id}/queue`, { action: 'skip' })}>{t('skip')}</button>
+                    </>}
                   </div>
                 </article>
               ))}
@@ -80,6 +155,37 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
           );
         })}
       </div>
+
+      {by('reception').length > 0 && (
+        <section className="card">
+          <h2>{t('atReceptionList')}</h2>
+          <div className="visit-rows">
+            {by('reception').map((a) => (
+              <div key={a.id} className="visit-row">
+                <span className="queue-no num">{a.queue_number ?? '—'}</span>
+                <div className="visit-who">{who(a, `${roomName(a.room_id)} · ${doctorName(a.doctor_id)}`)}</div>
+                <div className="actions">{buttons(a)}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {by('completed', 'no_show').length > 0 && (
+        <details className="card">
+          <summary><strong>{t('completedList')}</strong> <span className="num muted">({by('completed', 'no_show').length})</span></summary>
+          <div className="visit-rows">
+            {by('completed', 'no_show').map((a) => (
+              <div key={a.id} className="visit-row dimmed-row">
+                <span className="num visit-time">{time(a)}</span>
+                <div className="visit-who">{who(a)}</div>
+                <span className={`badge status-${a.status}`}>{t(a.status)}</span>
+                <div className="actions">{buttons(a)}</div>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </>
   );
 }

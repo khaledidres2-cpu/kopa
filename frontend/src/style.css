@@ -266,3 +266,52 @@ details.section > *:not(summary) { margin-top: 10px; }
 .clickable-rows tbody tr { cursor: pointer; }
 .clickable-rows tbody tr:hover { background: var(--bg); }
 @media (max-width: 760px) { .quick-actions { order: 4; width: 100%; } .quick-actions .btn { flex: 1; } }
+
+/* Reception control (today) */
+.ready-alert { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px;
+  background: #e3f3ec; border: 1px solid var(--green); color: var(--green-dark); animation: pulse 1.2s ease-in-out 3; }
+.dark .ready-alert { background: #173c31; color: #c9f0dd; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(5, 83, 61, .18); } }
+.visit-rows { display: grid; gap: 8px; }
+.visit-row { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; }
+.visit-row.dimmed-row { grid-template-columns: 64px 1fr auto auto; opacity: .7; }
+.visit-who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.queue-no { display: inline-grid; place-items: center; min-width: 40px; height: 40px; border-radius: 10px; background: var(--green);
+  color: #fff; font-weight: 700; font-size: 18px; }
+.btn.subtle { border-color: #d99a8f; color: #8a1c12; }
+.dark .btn.subtle { color: #ffb4a9; }
+.link-box { min-width: 320px; flex: 1; }
+@media (max-width: 760px) { .visit-row, .visit-row.dimmed-row { grid-template-columns: 1fr; } }
+
+/* Waiting-room TV */
+.tv { position: fixed; inset: 0; background: #033a2b; color: #fff; display: flex; flex-direction: column; overflow: hidden;
+  font-size: clamp(16px, 1.6vw, 30px); }
+.tv-header { display: flex; justify-content: space-between; align-items: center; padding: 1.2vh 3vw; background: #022b20; }
+.tv-brand { display: flex; align-items: center; gap: 1vw; font-size: 1.6em; }
+.tv-brand img { height: 7vh; background: #fff; border-radius: 12px; padding: 4px; }
+.tv-clock { font-size: 2em; color: var(--gold); }
+.tv-body { flex: 1; display: flex; flex-direction: column; gap: 2vh; padding: 2vh 3vw; position: relative; }
+.tv-rooms { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(22vw, 1fr)); gap: 2vw; }
+.tv-room { background: rgba(255,255,255,.06); border: 2px solid rgba(178,139,60,.5); border-radius: 24px; padding: 2vh 2vw;
+  display: flex; flex-direction: column; gap: 1.5vh; }
+.tv-room h2 { margin: 0; font-size: 1.6em; color: var(--gold); text-align: center; }
+.tv-current { display: grid; justify-items: center; gap: .5vh; padding: 2vh 1vw; border-radius: 18px; background: rgba(255,255,255,.08); }
+.tv-current strong { font-size: 4.2em; line-height: 1; }
+.tv-current strong small, .tv-next b small, .tv-flash small { font-size: .45em; font-weight: 500; }
+.tv-current.called { background: var(--gold); color: #1d1406; animation: blink 1s ease-in-out 6; }
+.tv-current.empty { font-size: 3em; color: rgba(255,255,255,.3); }
+@keyframes blink { 50% { filter: brightness(1.25); transform: scale(1.03); } }
+.tv-next { display: grid; gap: .8vh; text-align: center; color: rgba(255,255,255,.75); }
+.tv-next div, .tv-strip div { display: flex; flex-wrap: wrap; justify-content: center; gap: .6vw; }
+.tv-next b, .tv-strip b { background: rgba(255,255,255,.12); border-radius: 12px; padding: .3vh .9vw; font-size: 1.5em; color: #fff; }
+.tv-strip { display: flex; align-items: center; gap: 2vw; padding: 1.5vh 2vw; border-radius: 18px; background: rgba(255,255,255,.06); }
+.tv-flash { position: absolute; inset: 2vh 3vw auto; z-index: 5; display: flex; justify-content: center; align-items: center; gap: 3vw;
+  padding: 3vh 2vw; border-radius: 28px; background: var(--gold); color: #1d1406; font-size: 2.2em; box-shadow: 0 2vh 6vh rgba(0,0,0,.4);
+  animation: blink 1s ease-in-out 8; }
+.tv-flash strong { font-size: 1.8em; }
+.tv-offline { background: #b42318; color: #fff; text-align: center; padding: 1.5vh; font-size: 1.2em; font-weight: 700; }
+.tv.stale .tv-body { opacity: .35; filter: grayscale(1); }
+.tv-start { position: absolute; inset: auto 0 4vh; margin: auto; width: fit-content; padding: 2vh 4vw; border-radius: 999px; border: 0;
+  background: #fff; color: var(--green); font: inherit; font-size: 1.2em; font-weight: 700; cursor: pointer; }
+.tv-message { display: grid; place-items: center; font-size: 2em; }

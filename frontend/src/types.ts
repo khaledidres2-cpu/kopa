@@ -26,6 +26,10 @@ export type Appointment = {
   doctor_id: number;
   assistant_id: number | null;
   patient_name?: string;
+  queue_number?: number | null;
+  queue_order?: number | null;
+  called_at?: string | null;
+  status_changed_at?: string | null;
   start: string; // ISO, UTC
   end: string;
   status: AppointmentStatus;

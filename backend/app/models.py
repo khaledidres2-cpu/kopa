@@ -46,6 +46,12 @@ class Tenant(Base):
     commission_basis: Mapped[str] = mapped_column(String(20), default="collected")  # collected | invoiced
     commission_deduct_costs: Mapped[bool] = mapped_column(Boolean, default=False)
     setup_completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # --- Waiting-room display: the link token is stored only as a hash; owner can revoke.
+    display_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    display_show_first_name: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Daily queue-number counter (numbers are never reused within a day).
+    queue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    queue_last: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class User(Base):
@@ -136,6 +142,11 @@ class Appointment(Base):
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(30), default=BOOKED)
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Queue (set when the patient arrives): number shown on the TV, and order within the room's line.
+    queue_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    queue_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(Base):

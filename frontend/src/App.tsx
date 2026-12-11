@@ -12,6 +12,7 @@ import PatientFilePage from './components/patient/PatientFilePage';
 import QuickSearch from './components/patient/QuickSearch';
 import CalendarPage from './components/calendar/CalendarPage';
 import { QuickBooking } from './components/calendar/Dialogs';
+import DisplayScreen from './components/display/DisplayScreen';
 import PatientsPage from './components/patient/PatientsPage';
 import NewPatientDialog from './components/patient/NewPatientDialog';
 
@@ -45,7 +46,14 @@ export default function App() {
     return current;
   }
 
-  useEffect(() => { loadSession().catch(() => setMe(null)).finally(() => setChecked(true)); }, []);
+  // The waiting-room TV opens /display/<secret>: no sign-in, no menus.
+  const displayToken = window.location.pathname.startsWith('/display/')
+    ? decodeURIComponent(window.location.pathname.slice('/display/'.length)) : null;
+
+  useEffect(() => {
+    if (displayToken) return;
+    loadSession().catch(() => setMe(null)).finally(() => setChecked(true));
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -80,6 +88,10 @@ export default function App() {
     { page: 'settings', label: 'navSettings', show: isOwner },
     { page: 'account', label: 'navAccount', show: true },
   ];
+
+  if (displayToken) {
+    return <LangContext.Provider value={{ lang, t }}><DisplayScreen token={displayToken} /></LangContext.Provider>;
+  }
 
   return (
     <LangContext.Provider value={{ lang, t }}>

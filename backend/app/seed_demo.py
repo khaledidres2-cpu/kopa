@@ -1,0 +1,35 @@
+"""Fake demo data only (two clinics) so isolation can be checked by hand. Never real patients."""
+import os
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import DOCTOR, OWNER, RECEPTION, Room, Tenant, User
+from app.routers.auth import password_hasher
+
+DEMO_PASSWORD = "DemoOnly123!"
+
+
+def seed_demo(engine) -> None:
+    if os.environ.get("KOPA_DEMO") != "1":
+        raise RuntimeError("Demo data can only be loaded with KOPA_DEMO=1")
+    with Session(engine) as db:
+        if db.scalar(select(Tenant)):
+            return  # never touch a database that already has clinics
+        pw = password_hasher.hash(DEMO_PASSWORD)
+        for clinic, domain in (("Kopa", "kopa.test"), ("Other Demo", "other.test")):
+            tenant = Tenant(name=clinic)
+            db.add(tenant)
+            db.flush()
+            db.add(User(tenant_id=tenant.id, email=f"owner@{domain}", full_name="المالك (تجريبي)", password_hash=pw, role=OWNER))
+            db.add(User(tenant_id=tenant.id, email=f"reception@{domain}", full_name="الاستقبال (تجريبي)", password_hash=pw, role=RECEPTION))
+            for i in range(1, 4):
+                db.add(Room(tenant_id=tenant.id, name=f"غرفة {i}"))
+                db.add(User(tenant_id=tenant.id, email=f"doctor{i}@{domain}", full_name=f"د. تجريبي {i}", password_hash=pw, role=DOCTOR))
+        db.commit()
+
+
+if __name__ == "__main__":  # python -m app.seed_demo  (after `alembic upgrade head`)
+    from app.main import create_app
+    seed_demo(create_app().state.engine)
+    print("Demo data loaded.")

@@ -22,6 +22,7 @@ export type Workspace = {
   plans_waiting?: number; plans_waiting_list?: (Row & { since: string })[];
   clinic?: { patients: number; new_today: number; staff: Record<string, number>; storage_used: number; storage_quota: number; subscription_until: string | null };
   recent: { action: string; by: string; at: string }[];
+  crm?: { booking_requests: number; leads_due: { id: number; name: string }[]; rating_avg: number | null; ratings: number };
   finance?: { collected_today: string; payments_today: number; pending_count: number; pending_sum: string; overdue_installments: number };
 };
 export type Go = {
@@ -29,6 +30,7 @@ export type Go = {
   patient: (id: number, tab?: string) => void;
   lab: (id: number) => void;
   finance: (tab?: string) => void;
+  growth: (tab?: string) => void;
 };
 
 export function useWorkspace(reloadKey: unknown) {
@@ -94,6 +96,7 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
   if (usedPct >= 80) alerts.push({ icon: 'files', tone: 'warn', text: t('wsAlertStorage').replace('{n}', String(usedPct)), open: () => go.page('settings') });
   if (ws.finance?.pending_count) alerts.push({ icon: 'shield', tone: 'warn', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
   if (ws.finance?.overdue_installments) alerts.push({ icon: 'calendar', tone: 'warn', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
+  if (ws.crm?.booking_requests) alerts.push({ icon: 'calendar', tone: 'warn', text: t('wsAlertRequests').replace('{n}', String(ws.crm.booking_requests)), open: () => go.growth('requests') });
   if (ws.rooms.some((r) => !r.doctor)) alerts.push({ icon: 'room', tone: 'info', text: t('wsAlertRoomNoDoctor'), open: () => go.page('users') });
 
   return (
@@ -109,6 +112,7 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
         <Kpi icon="lab" label={t('wsKpiLabLate')} value={ws.lab_late?.length ?? 0} tone={ws.lab_late?.length ? 'bad' : ''} onClick={() => setList('late')} />
         {ws.finance && <Kpi icon="done" label={t('finCollectedToday')} value={money(ws.finance.collected_today)} tone="good" onClick={() => go.finance('daily')} />}
         {ws.finance && <Kpi icon="shield" label={t('finTabVerify')} value={ws.finance.pending_count} tone={ws.finance.pending_count ? 'warn' : ''} onClick={() => go.finance('verify')} />}
+        {ws.crm && <Kpi icon="done" label={t('crmAvgRating30')} value={ws.crm.rating_avg !== null ? `${ws.crm.rating_avg} ★` : '—'} onClick={() => go.growth('ratings')} />}
         <Kpi icon="reports" label={t('navReports')} value="↗" onClick={() => go.page('reports')} />
       </div>
       <div className="kw-grid">
@@ -173,6 +177,18 @@ export function ReceptionPanel({ me, go, reloadKey }: { me: Me; go: Go; reloadKe
           <Card icon="clock" title={t('wsFollowups')} count={ws.followups?.length ?? 0} empty={ws.followups?.length ? false : t('wsNoFollowups')}>
             <Rows rows={ws.followups ?? []} onOpen={(r) => go.patient(r.patient_id)} meta={(r) => (r as Row & { due: string }).due} />
           </Card>
+          {ws.crm && (
+            <Card icon="calendar" title={t('crmRequests')} count={ws.crm.booking_requests} empty={ws.crm.booking_requests ? false : t('crmNoRequests')}
+              action={ws.crm.booking_requests ? { label: t('csOpen'), onClick: () => go.growth('requests') } : undefined}>
+              <p className="small">{t('wsRequestsWaiting').replace('{n}', String(ws.crm.booking_requests))}</p>
+            </Card>
+          )}
+          {ws.crm && (
+            <Card icon="patients" title={t('wsLeadsDue')} count={ws.crm.leads_due.length} empty={ws.crm.leads_due.length ? false : t('wsNoLeadsDue')}
+              action={{ label: t('csOpen'), onClick: () => go.growth('leads') }}>
+              <ul className="kw-list">{ws.crm.leads_due.map((l) => <li key={l.id}>{l.name}</li>)}</ul>
+            </Card>
+          )}
           {me.permissions.includes('lab.view' as never) && (
             <Card icon="lab" title={t('wsLabForVisits')} count={(ws.lab_fit_soon?.length ?? 0) + (ws.lab_late?.length ?? 0)}
               empty={ws.lab_fit_soon?.length || ws.lab_late?.length ? false : t('wsNoLabSoon')}>
@@ -250,6 +266,8 @@ export function NotificationBell({ me, go, reloadKey }: { me: Me; go: Go; reload
     notes.push({ key: 'fv', icon: 'shield', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
   if (ws?.finance?.overdue_installments)
     notes.push({ key: 'fi', icon: 'calendar', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
+  if (ws?.crm?.booking_requests) notes.push({ key: 'br', icon: 'calendar', text: t('wsAlertRequests').replace('{n}', String(ws.crm.booking_requests)), open: () => go.growth('requests') });
+  if (ws?.crm?.leads_due.length) notes.push({ key: 'ld', icon: 'patients', text: `${t('wsLeadsDue')}: ${ws.crm.leads_due.length}`, open: () => go.growth('leads') });
   if (me.role !== 'owner') ws?.plans_waiting_list?.forEach((r, i) => notes.push({ key: `p${i}`, icon: 'plans', text: `${t('csKpiPlansWaiting')}: ${r.patient_name}`, open: () => go.patient(r.patient_id, 'plans') }));
   return (
     <>

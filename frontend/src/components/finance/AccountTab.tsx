@@ -3,6 +3,7 @@ import { api, apiUpload, ApiError } from '../../api';
 import { errorMessage, pickName, useLang } from '../../i18n';
 import type { Doctor, Me, PaymentMethod, Service } from '../../types';
 import { Modal } from '../calendar/Dialogs';
+import WhatsAppButton from '../crm/WhatsAppButton';
 import { Card, Kpi, SidePanel } from '../workspace/Kit';
 import { localDay, type Balance, type InstallmentRow, type Invoice, LinesTable, type Payment, type Quote, ScheduleTable,
   schedulePreview, SignaturePad, useMoney, useStatusLabel } from './shared';
@@ -120,6 +121,7 @@ export function MoneyStrip({ me, patient, onChanged }: { me: Me; patient: { id: 
       <span>{due < 0 ? t('finCredit') : t('finDueNow')}: <strong className="num">{money(Math.abs(due))}</strong></span>
       {Number(acc.balance.pending) > 0 && <span className="muted">{t('finPending')}: <span className="num">{money(acc.balance.pending)}</span></span>}
       {acc.unbilled.length > 0 && <span className="badge urgent">{t('finUnbilledShort').replace('{n}', String(acc.unbilled.length))} · <span className="num">{money(work)}</span></span>}
+      {due > 0 && <WhatsAppButton small patientId={patient.id} kind="balance" vars={{ name: patient.name.split(' ')[0], clinic: me.clinic, amount: money(due) }} label={t('waBalance')} />}
       {can(me, 'finance.bill') && <button className="btn small primary" onClick={() => setOpen(true)}>{t('finCheckout')}</button>}
       {open && <CheckoutDialog patient={patient} account={acc} onClose={() => setOpen(false)} onDone={() => { setOpen(false); load(); onChanged?.(); }} />}
     </div>

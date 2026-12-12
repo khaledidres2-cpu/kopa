@@ -1080,3 +1080,32 @@ li.voided { opacity: .55; text-decoration: line-through; }
 .money-strip .btn { margin-inline-start: auto; }
 .fin-edit-row label.row { flex: 1 1 220px; }
 .voided-row td { opacity: .5; text-decoration: line-through; } .tax-tile { display: grid; gap: 8px; margin-top: 12px; }
+/* ---- Growth & contact (Phase 4) ---- */
+.btn.wa { background: #1fa855; color: #fff; border-color: transparent; display: inline-flex; align-items: center; gap: 5px; }
+.btn.wa:hover { background: #178f47; }
+.kanban { display: grid; grid-template-columns: repeat(6, minmax(170px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.kanban-col { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 8px; display: grid; gap: 8px; align-content: start; min-height: 200px; }
+.kanban-col.over { border-color: var(--green); background: color-mix(in srgb, var(--green) 6%, var(--bg)); }
+.kanban-col h3 { margin: 0; font-size: 14px; display: flex; justify-content: space-between; }
+.kanban-col.stage-won h3 { color: #067647; } .kanban-col.stage-lost h3 { color: var(--danger); }
+.lead-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; cursor: pointer; }
+.lead-card:hover { border-color: var(--green); } .lead-card.dragging { opacity: .4; }
+.lead-card .due { color: var(--danger); font-weight: 600; }
+.req-row { display: grid; gap: 6px; }
+.day-pills, .time-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.pill.on { background: var(--green); color: #fff; border-color: var(--green); }
+.time-grid .pill { min-width: 70px; }
+.hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.star-pick { display: flex; gap: 6px; direction: ltr; justify-content: center; }
+.star-pick button { font-size: 40px; background: none; border: 0; color: #d0d5dd; cursor: pointer; line-height: 1; }
+.star-pick button.on { color: var(--gold); }
+.stars { color: var(--gold); letter-spacing: 1px; } .stars .off { color: #d0d5dd; }
+.dist-row { display: grid; grid-template-columns: 40px 1fr 30px; gap: 8px; align-items: center; font-size: 13px; }
+.dist-row .bar { width: 100%; }
+.qr { width: 160px; } .qr.big { width: 220px; margin: 0 auto; } .qr svg { width: 100%; height: auto; }
+.rating-dialog { justify-items: center; text-align: center; }
+.rate-page h2 { text-align: center; }
+@media (max-width: 700px) { .kanban { grid-template-columns: repeat(6, 78vw); } }
+.kanban { grid-template-columns: repeat(6, minmax(140px, 1fr)); }
+.kanban-col .count { background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; min-width: 0; height: auto; }

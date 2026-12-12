@@ -13,6 +13,8 @@ export default function RatingDialog({ me, appointmentId, patient, onClose }: {
   const { t } = useLang();
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
+  const [phone, setPhone] = useState(patient.phone ?? '');
+  useEffect(() => { if (!phone) api<{ phone: string }>(`patients/${patient.id}`).then((p) => setPhone(p.phone)).catch(() => {}); }, [patient.id]);
   useEffect(() => {
     api<{ token: string }>(`appointments/${appointmentId}/rating-link`, {}).then((r) => setLink(`${window.location.origin}/rate/${r.token}`))
       .catch((e) => setError(errorMessage(t, e)));
@@ -24,7 +26,7 @@ export default function RatingDialog({ me, appointmentId, patient, onClose }: {
         <div className="form rating-dialog">
           <p className="muted small">{t('crmRatingScan')}</p>
           <div className="qr big" dangerouslySetInnerHTML={{ __html: renderSVG(link, { border: 1 }) }} />
-          {patient.phone && <WhatsAppButton phone={patient.phone} kind="rating" vars={{ name: patient.name.split(' ')[0], clinic: me.clinic, link }} patientId={patient.id} />}
+          {phone && <WhatsAppButton phone={phone} kind="rating" vars={{ name: patient.name.split(' ')[0], clinic: me.clinic, link }} patientId={patient.id} />}
         </div>
       )}
     </Modal>

@@ -169,7 +169,7 @@ function LeadPanel({ me, id, onClose, onOpenPatient }: { me: Me; id: number; onC
           </div>
           {dupes && (
             <div className="warning"><strong>{t('possibleDuplicate')}</strong>
-              <ul>{dupes.map((d) => <li key={d.id}>{d.name} <span className="num">{d.phone}</span> <button className="btn small" onClick={() => makePatient(false, d.id)}>{t('samePerson')}</button></li>)}</ul>
+              <ul>{dupes.map((d) => <li key={d.id}>{d.name} <span className="num">{d.phone}</span> <button className="btn small" onClick={() => makePatient(false, d.id)}>{t('outboxSamePatient')}</button></li>)}</ul>
               <button className="btn small" onClick={() => makePatient(true)}>{t('crmNewPersonAnyway')}</button>
             </div>
           )}
@@ -178,7 +178,7 @@ function LeadPanel({ me, id, onClose, onOpenPatient }: { me: Me; id: number; onC
             <button className="btn">{t('add')}</button></form>}
           <Card icon="timeline" title={t('crmHistory')} empty={lead.activities?.length ? false : t('wsNothing')}>
             <ul className="kw-list">{lead.activities?.map((a, i) => (
-              <li key={i} className="small"><span className="num muted">{localDay(a.at, me.timezone)}</span> · {t(`act_${a.kind}` as TextKey)}{a.text && `: ${a.text}`} <span className="muted">· {a.by}</span></li>
+              <li key={i} className="small"><span className="num muted">{localDay(a.at, me.timezone)}</span> · {t(`lact_${a.kind}` as TextKey)}{a.text && `: ${a.text}`} <span className="muted">· {a.by}</span></li>
             ))}</ul>
           </Card>
         </div>
@@ -229,7 +229,7 @@ function Requests({ me, rooms, onOpenPatient }: { me: Me; rooms: Room[]; onOpenP
             <WhatsAppButton small phone={r.phone} kind="general" vars={{ name: r.name.split(' ')[0], clinic: me.clinic }} />
           </div>}
           {dupes?.req === r.id && <div className="warning"><strong>{t('possibleDuplicate')}</strong>
-            <ul>{dupes.matches.map((m) => <li key={m.id}>{m.name} <span className="num">{m.phone}</span> <button className="btn small" onClick={() => confirm(r, { patient_id: m.id })}>{t('samePerson')}</button>
+            <ul>{dupes.matches.map((m) => <li key={m.id}>{m.name} <span className="num">{m.phone}</span> <button className="btn small" onClick={() => confirm(r, { patient_id: m.id })}>{t('outboxSamePatient')}</button>
               <button className="btn small ghost" onClick={() => onOpenPatient(m.id)}>{t('crmOpenPatient')}</button></li>)}</ul>
             <button className="btn small" onClick={() => confirm(r, { confirm_not_duplicate: true })}>{t('crmNewPersonAnyway')}</button></div>}
           {overlap === r.id && <div className="warning">{t('errTimeTaken')} <button className="btn small" onClick={() => confirm(r, { allow_overlap: true })}>{t('bookAnyway')}</button></div>}

@@ -1,3 +1,4 @@
+import RatingDialog from './crm/RatingDialog';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { errorMessage, useLang } from '../i18n';
@@ -18,6 +19,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [flags, setFlags] = useState<number[]>([]);
+  const [rating, setRating] = useState<Appointment | null>(null);
   const [stale, setStale] = useState<Appointment[]>([]);
   const [alerts, setAlerts] = useState<{ id: number; roomId: number; text: string }[]>([]);
   const [error, setError] = useState('');
@@ -197,6 +199,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
                 <div className="visit-who">{who(a, `${roomName(a.room_id)} · ${doctorName(a.doctor_id)}`)}</div>
                 <div className="actions">
                   {me.permissions.includes('finance.bill' as never) && <button className="btn small primary" onClick={() => onOpenPatient(a.patient_id, 'account')}>{t('finCheckout')}</button>}
+                  <button className="btn small ghost" onClick={() => setRating(a)}>{t('crmAskRating')}</button>
                   {buttons(a)}</div>
               </div>
             ))}
@@ -235,6 +238,7 @@ export default function TodayPage({ me, rooms, reloadKey, onOpenPatient }: {
           </div>
         </details>
       )}
+      {rating && <RatingDialog me={me} appointmentId={rating.id} patient={{ id: rating.patient_id, name: rating.patient_name ?? '' }} onClose={() => setRating(null)} />}
     </>
   );
 }

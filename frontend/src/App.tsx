@@ -21,6 +21,8 @@ import LibraryPage from './components/library/LibraryPage';
 import LabCenter from './components/lab/LabCenter';
 import FinancePage from './components/finance/FinancePage';
 import PublicQuote from './components/finance/PublicQuote';
+import GrowthPage from './components/crm/GrowthPage';
+import { PublicBooking, PublicRating } from './components/crm/PublicPages';
 import ReportsPage from './components/clinical/ReportsPage';
 import UpdateNotice from './components/UpdateNotice';
 import PatientsPage from './components/patient/PatientsPage';
@@ -29,7 +31,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'today' | 'finance' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'today' | 'finance' | 'growth' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -49,6 +51,7 @@ export default function App() {
   const [patientTab, setPatientTab] = useState<string | null>(null);
   const [labOrder, setLabOrder] = useState<number | null>(null);
   const [financeTab, setFinanceTab] = useState<string | null>(null);
+  const [growthTab, setGrowthTab] = useState<string | null>(null);
   const search = useRef<QuickSearchHandle>(null);
   const [checked, setChecked] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -76,7 +79,7 @@ export default function App() {
   const isAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
 
   useEffect(() => {
-    if (displayToken || isAdmin || window.location.pathname.startsWith('/quote/')) return;
+    if (displayToken || isAdmin || /^\/(quote|book|rate)\//.test(window.location.pathname)) return;
     loadSession().catch(() => setMe(null)).finally(() => setChecked(true));
   }, []);
 
@@ -112,7 +115,8 @@ export default function App() {
     if (item.kind === 'lab') openLab(item.id); else openPatient(item.id);
   }
   const go: Go = { page: (p) => setPage(p), patient: openPatient, lab: openLab,
-    finance: (tab) => { setFinanceTab(tab ?? null); setPage('finance'); } };
+    finance: (tab) => { setFinanceTab(tab ?? null); setPage('finance'); },
+    growth: (tab) => { setGrowthTab(tab ?? null); setPage('growth'); } };
 
   // Keyboard shortcuts: "/" search, Alt+N new patient, Alt+B new booking (ignored while typing or inside a window).
   useEffect(() => {
@@ -138,6 +142,7 @@ export default function App() {
     { page: 'patients', label: 'patients', show: can('patients.view') },
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'finance', label: 'navFinance', show: can('finance.view') },
+    { page: 'growth', label: 'navGrowth', show: can('crm.view') },
     { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
     { page: 'reports', label: 'navReports', show: can('patients.medical') || can('reports.view') },
     { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
@@ -150,6 +155,12 @@ export default function App() {
   const quoteToken = window.location.pathname.startsWith('/quote/') ? decodeURIComponent(window.location.pathname.slice('/quote/'.length)) : null;
   if (quoteToken) {
     return <LangContext.Provider value={{ lang, t }}><PublicQuote token={quoteToken} /></LangContext.Provider>;
+  }
+  // Public pages the clinic shares: online booking (/book/<link>) and post-visit rating (/rate/<link>).
+  const publicPage = window.location.pathname.match(/^\/(book|rate)\/(.+)$/);
+  if (publicPage) {
+    const token = decodeURIComponent(publicPage[2]);
+    return <LangContext.Provider value={{ lang, t }}>{publicPage[1] === 'book' ? <PublicBooking token={token} /> : <PublicRating token={token} />}</LangContext.Provider>;
   }
   if (displayToken) {
     return <LangContext.Provider value={{ lang, t }}><DisplayScreen token={displayToken} /></LangContext.Provider>;
@@ -215,7 +226,7 @@ export default function App() {
               const current = page === m.page && !inWizard;
               return (
               <button key={m.page} className={`nav-item ${current ? 'current' : ''}`}
-                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setFinanceTab(null); setPage(m.page); }}>
+                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setFinanceTab(null); setGrowthTab(null); setPage(m.page); }}>
                 {t(m.label)}
               </button>
               );
@@ -236,6 +247,7 @@ export default function App() {
                 {can('appointments.view') && <ReceptionPanel me={me} go={go} reloadKey={reloadKey} />}
                 <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />
               </>)}
+            {page === 'growth' && can('crm.view') && <GrowthPage key={growthTab ?? ''} me={me} rooms={rooms} onOpenPatient={openPatient} initialTab={growthTab ?? undefined} />}
             {page === 'finance' && can('finance.view') && <FinancePage key={financeTab ?? ''} me={me} onOpenPatient={openPatient} initialTab={financeTab ?? undefined} />}
             {page === 'today' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}
             {page === 'patients' && can('patients.view') && (

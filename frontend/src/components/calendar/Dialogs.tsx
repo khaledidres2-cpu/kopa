@@ -1,3 +1,4 @@
+import WhatsAppButton from '../crm/WhatsAppButton';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../api';
 import { errorMessage, useLang } from '../../i18n';
@@ -228,6 +229,12 @@ export function AppointmentDialog({ me, appt, rooms, doctors, assistants, onClos
       </dl>
       <div className="actions">
         {me.permissions.includes('patients.view') && <button className="btn small" onClick={() => onOpenPatient(appt.patient_id)}>{t('patientFile')}</button>}
+        {me.permissions.includes('patients.view') && appt.status === 'booked' && (
+          <WhatsAppButton small patientId={appt.patient_id} kind="reminder" label={t('waReminder')} vars={{
+            name: (appt.patient_name ?? '').split(' ')[0], clinic: me.clinic, doctor: doctors.find((d) => d.id === appt.doctor_id)?.full_name,
+            date: new Date(appt.start).toLocaleDateString(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, weekday: 'long', day: 'numeric', month: 'long' }),
+            time: new Date(appt.start).toLocaleTimeString('en-GB', { timeZone: me.timezone, hour: '2-digit', minute: '2-digit', hour12: false }) }} />
+        )}
         {nextSteps(me, appt).map((s) => (
           <button key={s.to} className={`btn small ${s.undo ? 'ghost' : s.danger ? '' : 'primary'}`} disabled={busy}
             onClick={() => run(`appointments/${appt.id}/status`, { status: s.to })}>{t(s.label)}</button>

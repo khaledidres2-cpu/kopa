@@ -1,5 +1,6 @@
 import { remember } from '../../lib/recent';
 import AccountTab, { MoneyStrip } from '../finance/AccountTab';
+import WhatsAppButton from '../crm/WhatsAppButton';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
@@ -103,6 +104,7 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
           <h1>{file.name}</h1>
           <p className="muted num">
             {file.phone || '—'}{age !== null && <> · {t('age')}: {age} {t('years')}</>}
+            {file.phone && <> <WhatsAppButton small phone={file.phone} kind="general" vars={{ name: file.name.split(' ')[0], clinic: me.clinic }} patientId={file.id} /></>}
             {' · '}{t('registeredOn')} {dateFmt.format(new Date(file.created_at))}
           </p>
         </div>

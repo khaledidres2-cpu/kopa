@@ -33,6 +33,8 @@ CATALOG = (
     "finance.verify",      # confirm/reject transfers against the bank statement, refunds, voiding payments
     "finance.reports",     # daily close, income reports, doctor shares
     "finance.expenses",    # record clinic expenses
+    "crm.view",            # leads board, recall list, online booking requests, ratings
+    "crm.manage",          # add/move leads, log contacts, confirm online booking requests
     "audit.view",          # read the activity log
 )
 CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
@@ -43,7 +45,7 @@ DEFAULTS: dict[str, set[str]] = {
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
                 "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage",
-                "finance.view", "finance.bill"},
+                "finance.view", "finance.bill", "crm.view", "crm.manage"},
     ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view", "lab.view", "lab.manage"},
     ACCOUNTANT: {"patients.view", "lab.costs", "finance.view", "finance.bill", "finance.verify", "finance.reports",
                  "finance.expenses"},

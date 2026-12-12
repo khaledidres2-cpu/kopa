@@ -50,6 +50,14 @@ class Tenant(Base):
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"), server_default="0")
     tax_name: Mapped[str] = mapped_column(String(40), default="", server_default="")
     tax_number: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # --- Phase 4: growth. Country code used to turn local numbers into WhatsApp links (Sudan 249).
+    phone_country_code: Mapped[str] = mapped_column(String(4), default="249", server_default="249")
+    message_templates: Mapped[str] = mapped_column(Text, default="", server_default="")    # JSON {kind: text}
+    recall_months: Mapped[int] = mapped_column(Integer, default=6, server_default="6")
+    booking_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    booking_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    booking_days: Mapped[int] = mapped_column(Integer, default=14, server_default="14")
+    booking_note: Mapped[str] = mapped_column(String(300), default="", server_default="")
     setup_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     # --- Waiting-room display: the link token is stored only as a hash; owner can revoke.
     display_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
@@ -790,3 +798,89 @@ class Expense(Base):
     voided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     void_reason: Mapped[str] = mapped_column(String(300), default="")
+
+
+
+# --- Phase 4: CRM and growth --------------------------------------------------------------------------
+
+class Lead(Base):
+    """A possible patient (enquiry) followed on the board until they book or are lost."""
+    __tablename__ = "leads"
+    __table_args__ = (Index("ix_leads_stage", "tenant_id", "stage"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    source: Mapped[str] = mapped_column(String(20), default="other")
+    interest: Mapped[str] = mapped_column(String(200), default="")
+    stage: Mapped[str] = mapped_column(String(12), default="new")      # new | contacted | interested | booked | won | lost
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    follow_up_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    lost_reason: Mapped[str] = mapped_column(String(300), default="")
+    patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LeadActivity(Base):
+    __tablename__ = "lead_activities"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))                      # note | stage | call | whatsapp | created
+    text: Mapped[str] = mapped_column(String(500), default="")
+    by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContactLog(Base):
+    """A message or call to a patient (recall, reminder, balance, rating...). WhatsApp messages are sent by a person
+    from their own phone (wa.me link); this only records that it was opened, so others see who was contacted."""
+    __tablename__ = "contact_logs"
+    __table_args__ = (Index("ix_contact_logs_patient", "tenant_id", "patient_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"), nullable=True)
+    purpose: Mapped[str] = mapped_column(String(12))                   # recall | reminder | balance | rating | general | booking
+    channel: Mapped[str] = mapped_column(String(10), default="whatsapp")  # whatsapp | call
+    note: Mapped[str] = mapped_column(String(300), default="")
+    by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BookingRequest(Base):
+    """A request from the clinic's online booking page. Reception confirms it into a real appointment."""
+    __tablename__ = "booking_requests"
+    __table_args__ = (Index("ix_booking_requests_status", "tenant_id", "status"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    phone: Mapped[str] = mapped_column(String(40))
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | confirmed | declined
+    decline_reason: Mapped[str] = mapped_column(String(300), default="")
+    patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"), nullable=True)
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("appointments.id"), nullable=True)
+    handled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VisitRating(Base):
+    """Patient's rating after a visit, given through a private link / QR code. One per visit."""
+    __tablename__ = "visit_ratings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"), unique=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    stars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    comment: Mapped[str] = mapped_column(String(1000), default="")
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

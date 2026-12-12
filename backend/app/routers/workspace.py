@@ -159,6 +159,17 @@ def workspace(user: User = Depends(current_user), db: Session = Depends(get_db))
                           "pending_count": pending[0], "pending_sum": money_text(pending[1]),
                           "overdue_installments": len(overdue)}
 
+    # ---- growth (crm.view): online booking requests waiting, leads to follow up today, rating average (30 days) ----
+    if can("crm.view"):
+        from app.models import BookingRequest, Lead, VisitRating
+        reqs = db.scalar(select(func.count(BookingRequest.id)).where(BookingRequest.tenant_id == t, BookingRequest.status == "pending")) or 0
+        follow = list(db.execute(select(Lead.id, Lead.name).where(Lead.tenant_id == t, Lead.stage.not_in(("won", "lost")),
+                                                                  Lead.follow_up_on <= today).limit(20)).all())
+        stars = db.execute(select(func.avg(VisitRating.stars), func.count(VisitRating.id)).where(
+            VisitRating.tenant_id == t, VisitRating.rated_at >= now - timedelta(days=30))).one()
+        out["crm"] = {"booking_requests": reqs, "leads_due": [{"id": i, "name": n} for i, n in follow],
+                      "rating_avg": round(float(stars[0]), 2) if stars[0] is not None else None, "ratings": stars[1]}
+
     # ---- latest actions (owner: whole clinic; others: their own) ----
     acts = select(AuditLog).where(AuditLog.tenant_id == t, AuditLog.action.notlike("%.view"), AuditLog.action != "timeline.view")
     if user.role != OWNER:

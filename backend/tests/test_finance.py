@@ -223,3 +223,21 @@ def test_tax_statement_and_performance(client):
     perf = client.get("/api/finance/performance").json()
     assert perf["doctors"][0]["doctor_id"] == DOCTOR_1 and perf["doctors"][0]["revenue"] == "40000.00"
     assert client.get("/api/finance/summary").json()["totals"]["tax"] == "4000.00"
+
+
+def test_initial_payment_is_applied_at_checkout(client):
+    import json as _json
+    pid, plan, rct, fill, cash, bankak = prepare(client)
+    client.login_as("reception")
+    # money taken before treatment stays on the account as credit
+    r = client.post("/api/payments", data={"patient_id": pid, "method_id": cash["id"], "amount": "20000", "currency": "SDG"})
+    assert r.status_code == 201 and r.json()["invoice_id"] is None
+    assert client.get(f"/api/patients/{pid}/account").json()["balance"]["due"] == "-20000.00"
+    # at settlement it is attached to the visit's invoice: invoice shows only what is really left
+    r = client.post(f"/api/patients/{pid}/checkout", data={"data": _json.dumps(
+        {"patient_id": pid, "treatment_item_ids": [rct["id"]], "payment": {"method_id": cash["id"], "amount": "30000"}})}).json()
+    assert r["balance"]["due"] == "0.00"
+    acct = client.get(f"/api/patients/{pid}/account").json()
+    inv = acct["invoices"][0]
+    assert inv["total"] == "50000.00" and inv["remaining"] == "0.00"
+    assert all(p["invoice_id"] == inv["id"] for p in acct["payments"])

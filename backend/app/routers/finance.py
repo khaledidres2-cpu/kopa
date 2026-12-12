@@ -488,6 +488,20 @@ class Checkout(InvoiceInput):
     payment: CheckoutPayment | None = None
 
 
+def apply_credit(db: Session, user: User, inv: Invoice, credit: Decimal) -> None:
+    """An initial payment taken before treatment (kept on the account) is attached to the visit's invoice, so the
+    invoice shows as paid. Only whole confirmed payments that fit both the patient's credit and the invoice."""
+    room = min(credit, inv.total)
+    if room <= 0:
+        return
+    for pay in db.scalars(select(Payment).where(Payment.patient_id == inv.patient_id, Payment.invoice_id.is_(None),
+                                                Payment.installment_id.is_(None), Payment.kind == "payment",
+                                                Payment.status == "confirmed").order_by(Payment.id)):
+        if pay.amount_sdg <= room:
+            pay.invoice_id, room = inv.id, room - pay.amount_sdg
+            audit(db, user, "payment.apply", inv.patient_id, payment_id=pay.id, invoice_id=inv.id)
+
+
 @router.post("/patients/{patient_id:int}/checkout", status_code=201)
 async def checkout(patient_id: int, data: str = Form(..., max_length=50_000), receipt: UploadFile | None = File(None),
                    user: User = Depends(current_user), db: Session = Depends(get_db)):
@@ -499,7 +513,9 @@ async def checkout(patient_id: int, data: str = Form(..., max_length=50_000), re
     except ValueError:
         raise HTTPException(422, {"code": "invalid"})
     body.patient_id, body.issue = patient_id, True
+    credit = -Decimal(patient_balance(db, user.tenant_id, [patient_id])[patient_id]["due"])
     inv = make_invoice(db, user, body)
+    apply_credit(db, user, inv, credit)
     pay = None
     if body.payment and body.payment.amount > 0:
         pay = take_payment(db, user, get_patient(db, user, patient_id), method_id=body.payment.method_id,
@@ -877,7 +893,7 @@ def patient_account(patient_id: int, user: User = Depends(current_user), db: Ses
             "payments": [payment_view(x, methods) for x in pays],
             "quotes": [quote_view(q) for q in quotes],
             "installments": installments_view(db, t, inst, today_of(db, user)),
-            "plans": [{"id": pid, "title": title} for pid, title in db.execute(select(TreatmentPlan.id, TreatmentPlan.title).where(
+            "plans": [{"id": pid, "title": title, "status": st} for pid, title, st in db.execute(select(TreatmentPlan.id, TreatmentPlan.title, TreatmentPlan.status).where(
                 TreatmentPlan.tenant_id == t, TreatmentPlan.patient_id == p.id, TreatmentPlan.status.in_(("proposed", "accepted"))))],
             "unbilled": [{"id": it.id, "name": it.name, "tooth": it.tooth, "price": s(it.price), "currency": it.currency,
                           "plan": title, "completed_at": iso(it.completed_at)} for it, title in unbilled]}

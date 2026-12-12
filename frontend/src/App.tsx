@@ -10,6 +10,9 @@ import PermissionsPage from './components/PermissionsPage';
 import AccountPage from './components/AccountPage';
 import SetupPage from './components/setup/SetupPage';
 import PatientFilePage from './components/patient/PatientFilePage';
+import Sidebar, { initialsOf, type NavPage } from './components/shell/Sidebar';
+import Menu from './components/ui/Menu';
+import { CalendarPlus, CircleUserRound, Languages, LogOut, Menu as MenuIcon, Moon, Plus, Sun, UserPlus } from 'lucide-react';
 import QuickSearch, { type QuickSearchHandle } from './components/patient/QuickSearch';
 import { AccountantHome, AssistantHome, NotificationBell, OwnerHome, ReceptionPanel, type Go } from './components/workspace/Homes';
 import { clearRecent, remember, type RecentItem } from './lib/recent';
@@ -52,6 +55,9 @@ export default function App() {
   const [patientId, setPatientId] = useState<number | null>(null);
   const [patientTab, setPatientTab] = useState<string | null>(null);
   const [labOrder, setLabOrder] = useState<number | null>(null);
+  const [collapsed, setCollapsedState] = useState(() => { try { return localStorage.getItem('kopa.sidebar') === 'collapsed'; } catch { return false; } });
+  const setCollapsed = (v: boolean) => { setCollapsedState(v); try { localStorage.setItem('kopa.sidebar', v ? 'collapsed' : 'open'); } catch { /* blocked */ } };
+  const [mobileNav, setMobileNav] = useState(false);
   const [financeTab, setFinanceTab] = useState<string | null>(null);
   const [growthTab, setGrowthTab] = useState<string | null>(null);
   const search = useRef<QuickSearchHandle>(null);
@@ -137,23 +143,6 @@ export default function App() {
   const isOwner = me?.role === 'owner';
   const inWizard = isOwner && !me?.setup_completed;
   // Menu items appear only for what this person may use (the API enforces the same rules).
-  const menu: { page: Page; label: TextKey; show: boolean }[] = [
-    { page: 'home', label: 'navHome', show: true },
-    { page: 'today', label: 'navToday', show: isOwner },
-    { page: 'calendar', label: 'navCalendar', show: can('appointments.view') },
-    { page: 'patients', label: 'patients', show: can('patients.view') },
-    { page: 'users', label: 'navUsers', show: isOwner },
-    { page: 'finance', label: 'navFinance', show: can('finance.view') },
-    { page: 'growth', label: 'navGrowth', show: can('crm.view') },
-    { page: 'inventory', label: 'navInventory', show: can('inventory.view') },
-    { page: 'team', label: 'navTeam', show: true },
-    { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
-    { page: 'reports', label: 'navReports', show: can('patients.medical') || can('reports.view') },
-    { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
-    { page: 'permissions', label: 'navPermissions', show: isOwner },
-    { page: 'settings', label: 'navSettings', show: isOwner },
-    { page: 'account', label: 'navAccount', show: true },
-  ];
 
   // A patient opens /quote/<secret> from the link the clinic sent: no sign-in, only that quote.
   const quoteToken = window.location.pathname.startsWith('/quote/') ? decodeURIComponent(window.location.pathname.slice('/quote/'.length)) : null;
@@ -187,25 +176,9 @@ export default function App() {
   const subDate = sub?.ends_on ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB',
     { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(sub.ends_on + 'T12:00:00')) : '';
 
-  return (
-    <LangContext.Provider value={{ lang, t }}>
-      <header className="topbar">
-        <strong className="brand">{t('appName')}</strong>
-        {me && (can('patients.view') || can('lab.view')) && !inWizard && <QuickSearch ref={search} me={me} onOpen={openFound} />}
-        {me && !inWizard && (
-          <div className="row quick-actions">
-            {can('patients.create') && <button className="btn light-solid" onClick={() => setNewPatientOpen(true)}>+ {t('newPatient')}</button>}
-            {can('appointments.book') && <button className="btn light-solid" onClick={() => setBooking({})}>+ {t('newAppointment')}</button>}
-          </div>
-        )}
-        <div className="row">
-          <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
-          <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
-          {me && !inWizard && <NotificationBell me={me} go={go} reloadKey={`${page}-${reloadKey}`} />}
-          {me && <button className="btn ghost light" onClick={signOut}>{t('signOut')}</button>}
-        </div>
-      </header>
-      <p className="banner">{t('previewBanner')}</p>
+  const goNav = (p: NavPage) => { setLabOrder(null); setFinanceTab(null); setGrowthTab(null); setMobileNav(false); setPage(p as Page); };
+  const banners = (
+    <div className="app-banners">
       <UpdateNotice signedIn={!!me} />
       {me && <OfflineBar me={me} onSent={() => setReloadKey((k) => k + 1)} />}
       {sub?.warn && (
@@ -214,30 +187,61 @@ export default function App() {
             .replace('{n}', String(sub.days_left ?? 0)).replace('{date}', subDate)}
         </p>
       )}
+    </div>
+  );
 
-      {!checked ? null : !me ? (
+  if (checked && !me) {
+    return (
+      <LangContext.Provider value={{ lang, t }}>
+        <header className="topbar">
+          <strong className="brand">{t('appName')}</strong>
+          <div className="row">
+            <button className="btn ghost light" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{t('switchLang')}</button>
+            <button className="btn ghost light" aria-pressed={dark} onClick={() => setDark(!dark)}>{t('theme')}</button>
+          </div>
+        </header>
+        <p className="banner">{t('previewBanner')}</p>
         <main className="page"><LoginForm onSignedIn={async () => { await loadSession(); }} /></main>
-      ) : (
-        <div className="shell">
-          <nav className="sidebar" aria-label={t('appName')}>
-            <div className="who">
-              {me.has_logo && <img className="sidebar-logo" src="/api/clinic/logo" alt="" />}
-              <strong>{me.clinic}</strong>
-              <span className="muted">{me.full_name || me.email}</span>
-              <span className="muted">{roleLabel(t, me.role)}</span>
-            </div>
-            {menu.filter((m) => m.show).map((m) => {
-              const current = page === m.page && !inWizard;
-              return (
-              <button key={m.page} className={`nav-item ${current ? 'current' : ''}`}
-                aria-current={current ? 'page' : undefined} disabled={inWizard} onClick={() => { setLabOrder(null); setFinanceTab(null); setGrowthTab(null); setPage(m.page); }}>
-                {t(m.label)}
-              </button>
-              );
-            })}
-          </nav>
+      </LangContext.Provider>
+    );
+  }
 
-          <main className="page">
+  return (
+    <LangContext.Provider value={{ lang, t }}>
+      {!checked || !me ? null : (
+        <div className={`app ${collapsed ? 'collapsed' : ''} ${mobileNav ? 'mobile-open' : ''}`}>
+          <Sidebar me={me} page={inWizard ? '' : page} disabled={inWizard} collapsed={collapsed}
+            onToggle={() => setCollapsed(!collapsed)} onGo={goNav} />
+          <div className="sb-backdrop" onClick={() => setMobileNav(false)} />
+          <div className="app-main">
+            <header className="app-topbar">
+              <button className="ui-btn ghost icon sb-toggle mobile-only" aria-label={t('navMenu')} onClick={() => setMobileNav(true)}><MenuIcon size={20} /></button>
+              {(can('patients.view') || can('lab.view')) && !inWizard ? <QuickSearch ref={search} me={me} onOpen={openFound} /> : <span className="grow" />}
+              <span className="grow" />
+              <span className="env-pill" title={t('previewBanner')}>{t('envTrial')}</span>
+              {!inWizard && (can('patients.create') || can('appointments.book')) && (
+                <Menu label={t('newMenu')} className="ui-btn primary" trigger={<><Plus size={17} /><span className="new-label">{t('newMenu')}</span></>}>
+                  {(close) => <>
+                    {can('patients.create') && <button role="menuitem" onClick={() => { close(); setNewPatientOpen(true); }}><UserPlus size={16} /> {t('newPatient')}<span className="kbd">Alt+N</span></button>}
+                    {can('appointments.book') && <button role="menuitem" onClick={() => { close(); setBooking({}); }}><CalendarPlus size={16} /> {t('newAppointment')}<span className="kbd">Alt+B</span></button>}
+                  </>}
+                </Menu>
+              )}
+              {!inWizard && <NotificationBell me={me} go={go} reloadKey={`${page}-${reloadKey}`} />}
+              <Menu label={t('navAccount')} className="ui-btn ghost icon" trigger={<span className="avatar">{initialsOf(me.full_name || me.email)}</span>}>
+                {(close) => <>
+                  <div className="head">{me.full_name || me.email}<br />{roleLabel(t, me.role)} · {me.clinic}</div>
+                  <hr />
+                  <button role="menuitem" onClick={() => { close(); goNav('account'); }}><CircleUserRound size={16} /> {t('navAccount')}</button>
+                  <button role="menuitem" onClick={() => { close(); setLang(lang === 'ar' ? 'en' : 'ar'); }}><Languages size={16} /> {t('switchLang')}</button>
+                  <button role="menuitem" aria-pressed={dark} onClick={() => { close(); setDark(!dark); }}>{dark ? <Sun size={16} /> : <Moon size={16} />} {dark ? t('lightMode') : t('theme')}</button>
+                  <hr />
+                  <button role="menuitem" onClick={() => { close(); signOut(); }}><LogOut size={16} /> {t('signOut')}</button>
+                </>}
+              </Menu>
+            </header>
+            {banners}
+          <main className="page app-content">
             {/* A clinic that has not finished setup opens the wizard for its owner. */}
             {inWizard ? (
               <SetupPage me={me} rooms={rooms} mode="wizard" onRoomsChanged={async () => { await loadSession(); }}
@@ -262,7 +266,8 @@ export default function App() {
             )}
             {page === 'calendar' && can('appointments.view') && <CalendarPage me={me} rooms={rooms} onOpenPatient={openPatient} />}
             {page === 'patient' && patientId !== null && (
-              <PatientFilePage key={`${patientId}-${patientTab}`} me={me} patientId={patientId} rooms={rooms} initialTab={patientTab} onBack={() => setPage('home')} />
+              <PatientFilePage key={`${patientId}-${patientTab}`} me={me} patientId={patientId} rooms={rooms} initialTab={patientTab} onBack={() => setPage('home')}
+                onBook={(p) => setBooking({ patient: p as never })} />
             )}
             {page === 'lab' && (can('lab.view') || can('lab.costs')) && <LabCenter me={me} rooms={rooms} onOpenPatient={openPatient} openOrderId={labOrder} />}
             {page === 'reports' && <ReportsPage me={me} onOpenPatient={openPatient} />}
@@ -276,6 +281,7 @@ export default function App() {
             {page === 'account' && <AccountPage me={me} />}
             </>}
           </main>
+          </div>
         </div>
       )}
 

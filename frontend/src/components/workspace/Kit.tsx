@@ -52,8 +52,8 @@ export function Card({ icon, title, count, empty, children, action, className }:
 }
 
 /** Opens a tool beside the work instead of leaving the page. Escape or the backdrop closes it. */
-export function SidePanel({ title, icon, onClose, wide, children }: {
-  title: string; icon?: IconName; onClose: () => void; wide?: boolean; children: ReactNode;
+export function SidePanel({ title, icon, onClose, wide, children, footer, subtitle }: {
+  title: string; icon?: IconName; onClose: () => void; wide?: boolean; children: ReactNode; footer?: ReactNode; subtitle?: string;
 }) {
   const { t } = useLang();
   useEffect(() => {
@@ -66,10 +66,11 @@ export function SidePanel({ title, icon, onClose, wide, children }: {
       <div className="drawer-backdrop" onClick={onClose} />
       <aside className={`kw-panel${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="kw-panel-head">
-          <h2>{icon && <Icon name={icon} size={20} />} {title}</h2>
+          <div><h2>{icon && <Icon name={icon} size={20} />} {title}</h2>{subtitle && <p className="kw-panel-sub">{subtitle}</p>}</div>
           <button className="btn ghost" onClick={onClose} aria-label={t('close')}><X size={20} /></button>
         </header>
         <div className="kw-panel-body">{children}</div>
+        {footer && <div className="kw-panel-foot">{footer}</div>}
       </aside>
     </>
   );

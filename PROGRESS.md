@@ -138,3 +138,10 @@ Plan (units): 1 invoices + payments + receipts verification · 2 quotes with onl
 # Phase 5 — Operations (built 2026-12-12 overnight)
 - `routers/operations.py` + migration 0023: inventory by batch with expiry, automatic supplies on completed procedures (soonest expiry first, shortage recorded), alerts + forecast + suggested order; staff tasks; attendance with owner corrections.
 - Tests: tests/test_operations.py. Full suite 206 passed on SQLite + PostgreSQL; migrations down/up clean; backup/restore with 50 tables OK. Browser-checked: add item, receive with expiry, procedure supplies, alerts on the owner home, task to reception shows on her home, check-in.
+
+## 2026-12-12 — Design system pilot (UX brief)
+- Design tokens + components + grouped collapsible sidebar; patient file rebuilt into 5 groups with a compact header and a
+  guided visit path; accounts & payment redone (side sheets, live totals, initial payment before treatment, ledger).
+- Backend: account plans carry status; checkout attaches on-account credit to the invoice (test added).
+- Checked: Arabic/English, light/dark, desktop 1440 / phone 390 (no horizontal overflow), full visit path in the browser.
+- Awaiting Khaled's approval before applying to other screens.

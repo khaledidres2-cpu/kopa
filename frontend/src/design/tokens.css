@@ -1,0 +1,82 @@
+/* ==========================================================================================
+   KOPA Design System — tokens (see docs/DESIGN_SYSTEM.md).
+   One source for colour, type, spacing, radius, elevation, motion and layers. Components read
+   only these variables; light/dark differ only here. Older variables (--green, --gold, --bg,
+   --surface, --text, --muted, --border, --danger, --warn-bg) are mapped below so existing
+   screens keep working while they move over.
+   ========================================================================================== */
+:root {
+  /* Brand: Kopa green (from the logo) + gold accent */
+  --brand-50: #ecf6f2; --brand-100: #d2ebe1; --brand-200: #a5d6c2; --brand-300: #6dbb9c; --brand-400: #36986f;
+  --brand-500: #117a55; --brand-600: #0a6646; --brand-700: #05533d; --brand-800: #033f2e; --brand-900: #022a1f;
+  --gold-50: #faf4e7; --gold-100: #f2e4c4; --gold-500: #b28b3c; --gold-700: #8a6a28;
+
+  /* Neutrals (slightly green-tinted greys) */
+  --n-0: #ffffff; --n-25: #fafbfb; --n-50: #f4f6f5; --n-100: #eceff0; --n-200: #dfe4e2; --n-300: #c9d1ce;
+  --n-400: #9aa7a2; --n-500: #6b7a74; --n-600: #4d5b56; --n-700: #34413c; --n-800: #1f2a26; --n-900: #111915;
+
+  /* Roles */
+  --canvas: var(--n-50);          /* page background */
+  --surface-1: var(--n-0);        /* cards, panels */
+  --surface-2: var(--n-25);       /* subtle areas inside cards, table headers */
+  --surface-3: var(--n-100);      /* hover, pressed */
+  --line: var(--n-200);           /* borders */
+  --line-strong: var(--n-300);
+  --ink: var(--n-900);            /* main text */
+  --ink-2: var(--n-600);          /* secondary text */
+  --ink-3: var(--n-500);          /* hints, placeholders */
+  --accent: var(--brand-700);
+  --accent-hover: var(--brand-800);
+  --accent-soft: var(--brand-50);
+  --accent-ink: var(--brand-700);
+  --on-accent: #fff;
+  --focus: 0 0 0 3px color-mix(in srgb, var(--brand-500) 35%, transparent);
+
+  /* Meaning */
+  --ok: #067647;   --ok-soft: #ecfdf3;   --ok-line: #abefc6;
+  --warn: #9a6100; --warn-soft: #fffaeb; --warn-line: #fedf89;
+  --bad: #b42318;  --bad-soft: #fef3f2;  --bad-line: #fecdca;
+  --info: #175cd3; --info-soft: #eff8ff; --info-line: #b2ddff;
+
+  /* Type — IBM Plex Sans Arabic covers Arabic + Latin */
+  --font: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 18px; --fs-2xl: 22px; --fs-3xl: 28px;
+  --lh-tight: 1.25; --lh: 1.55;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+
+  /* Space (4px grid), radius, elevation */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 18px; --r-full: 999px;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 20, .05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 20, .08), 0 1px 2px rgba(16, 24, 20, .04);
+  --shadow-md: 0 6px 16px -4px rgba(16, 24, 20, .10), 0 2px 6px -2px rgba(16, 24, 20, .05);
+  --shadow-lg: 0 20px 40px -12px rgba(16, 24, 20, .22);
+
+  /* Motion & layers */
+  --ease: cubic-bezier(.2, .7, .2, 1); --t-fast: 120ms; --t-med: 200ms;
+  --z-sticky: 20; --z-sidebar: 30; --z-drawer: 45; --z-modal: 50; --z-popover: 60; --z-toast: 70;
+
+  /* Layout */
+  --sidebar-w: 248px; --sidebar-w-collapsed: 68px; --topbar-h: 60px; --content-max: 1320px;
+
+  /* Legacy names → tokens */
+  --green: var(--brand-700); --green-dark: var(--brand-800); --gold: var(--gold-500);
+  --bg: var(--canvas); --surface: var(--surface-1); --text: var(--ink); --muted: var(--ink-2);
+  --border: var(--line); --danger: var(--bad); --warn-bg: var(--warn-soft);
+}
+
+.dark {
+  --canvas: #0b1512; --surface-1: #111e1a; --surface-2: #142420; --surface-3: #1b2e28;
+  --line: #22362f; --line-strong: #2e463e;
+  --ink: #e7efeb; --ink-2: #a9bbb3; --ink-3: #7f938a;
+  --accent: #2fa77a; --accent-hover: #3dbb8b; --accent-soft: #123128; --accent-ink: #6fd3a8; --on-accent: #04140e;
+  --ok: #6ce9a6; --ok-soft: #0f2a1f; --ok-line: #1f5a3f;
+  --warn: #fdcf6b; --warn-soft: #2b2312; --warn-line: #5c4818;
+  --bad: #ff9b8f; --bad-soft: #2d1513; --bad-line: #6b2a22;
+  --info: #84caff; --info-soft: #0e2234; --info-line: #1f4b72;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .4); --shadow-md: 0 8px 20px -6px rgba(0, 0, 0, .55); --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, .7);
+  --green: var(--accent); --gold: #d8b263; --bg: var(--canvas); --surface: var(--surface-1); --text: var(--ink); --muted: var(--ink-2);
+  --border: var(--line); --danger: var(--bad); --warn-bg: var(--warn-soft);
+}
+
+@media (prefers-reduced-motion: reduce) { :root { --t-fast: 0ms; --t-med: 0ms; } }

@@ -1,6 +1,9 @@
 import { remember } from '../../lib/recent';
-import AccountTab, { MoneyStrip } from '../finance/AccountTab';
-import WhatsAppButton from '../crm/WhatsAppButton';
+import AccountTab, { CheckoutDialog, PaymentDialog, type Account } from '../finance/AccountTab';
+import { useMoney } from '../finance/shared';
+import PatientHeader from './PatientHeader';
+import { addDays, todayIn } from '../../lib/clinicTime';
+import { Bell, CalendarDays, CalendarPlus, Check, HeartPulse, History, LayoutDashboard, Pencil, Stethoscope, UserRound, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiUpload } from '../../api';
 import { errorMessage, useLang, type TextKey } from '../../i18n';
@@ -34,30 +37,61 @@ export function AllergyBanner({ allergies }: { allergies: Allergy[] }) {
   );
 }
 
-export default function PatientFilePage({ me, patientId, rooms, onBack, initialTab }: Props) {
+type Group = 'overview' | 'medical' | 'treatment' | 'accounts' | 'history';
+const GROUPS: { key: Group; label: TextKey; icon: typeof LayoutDashboard; subs: Tab[] }[] = [
+  { key: 'overview', label: 'pfGroupOverview', icon: LayoutDashboard, subs: ['details'] },
+  { key: 'medical', label: 'pfGroupMedical', icon: HeartPulse, subs: ['medical', 'allergies', 'attachments'] },
+  { key: 'treatment', label: 'pfGroupTreatment', icon: Stethoscope, subs: ['chart', 'plans', 'perio', 'endo', 'rx', 'consents', 'lab'] },
+  { key: 'accounts', label: 'pfGroupAccounts', icon: Wallet, subs: ['account'] },
+  { key: 'history', label: 'pfGroupHistory', icon: History, subs: ['timeline', 'visits'] },
+];
+const groupOf = (tab: Tab): Group => GROUPS.find((g) => g.subs.includes(tab))?.key ?? 'overview';
+const SUB_LABEL: Record<Tab, TextKey> = { details: 'tabDetails', chart: 'tabChart', plans: 'tabPlans', timeline: 'tabTimeline', perio: 'tabPerio',
+  endo: 'tabEndo', rx: 'tabRx', consents: 'tabConsents', account: 'tabAccount', lab: 'tabLab', medical: 'tabMedical', allergies: 'tabAllergies',
+  attachments: 'tabAttachments', visits: 'tabVisits' };
+
+/** Patient file: compact header with today's visit path and one next action, then five groups instead of a long row
+ *  of tabs. Every tool keeps its existing behaviour; only how it is reached changed. */
+export default function PatientFilePage({ me, patientId, rooms, onBack, initialTab, onBook }: Props & { onBook?: (p: { id: number; name: string; phone: string }) => void }) {
   const { lang, t } = useLang();
-  const can = (p: string) => me.permissions.includes(p as never);
+  const money = useMoney();
+  const can = (p: string) => me.role === 'owner' || me.permissions.includes(p as never);
   const [file, setFile] = useState<PatientFile | null>(null);
-  const [moneyTick, setMoneyTick] = useState(0);   // account changed → refresh the money strip
-  const [accountKey, setAccountKey] = useState(0); // strip checkout → reload the account tab
   const [tab, setTab] = useState<Tab>((initialTab as Tab) || 'details');
   const [alerts, setAlerts] = useState<SmartAlert[]>([]);
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [accountKey, setAccountKey] = useState(0);
+  const [visit, setVisit] = useState<Appointment | null>(null);
+  const [visits, setVisits] = useState<Appointment[] | null>(null);
+  const [sheet, setSheet] = useState<null | 'prepay' | 'settle'>(null);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const dateFmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'medium' });
   const dateTimeFmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SD-u-nu-latn' : 'en-GB', { timeZone: me.timezone, dateStyle: 'medium', timeStyle: 'short' });
+  const today = todayIn(me.timezone);
 
+  const loadAccount = () => { if (can('finance.view')) api<Account>(`patients/${patientId}/account`).then(setAccount).catch(() => setAccount(null)); };
+  const loadVisit = () => {
+    if (!can('appointments.view')) return;
+    api<Appointment[]>(`appointments?date_from=${today}&date_to=${addDays(today, 1)}`).then((rows) => {
+      const mine = rows.filter((a) => a.patient_id === patientId && a.status !== 'cancelled');
+      setVisit(mine.find((a) => a.status !== 'completed' && a.status !== 'no_show') ?? mine[0] ?? null);
+    }).catch(() => setVisit(null));
+  };
   useEffect(() => {
     setFile(null); setTab((initialTab as Tab) || 'details');
     api<PatientFile>(`patients/${patientId}`).then((f) => { setFile(f); remember(me.id, { kind: 'patient', id: f.id, label: f.name, sub: f.phone }); })
       .catch((e) => setError(errorMessage(t, e)));
-    if (can('patients.medical')) api<Brief>(`patients/${patientId}/brief`).then((b) => setAlerts(b.alerts.filter((a) => a.code !== 'allergy'))).catch(() => setAlerts([]));
-  }, [patientId]);
+    if (can('patients.medical')) api<Brief>(`patients/${patientId}/brief`).then((b) => { setBrief(b); setAlerts(b.alerts.filter((a) => a.code !== 'allergy')); }).catch(() => setAlerts([]));
+    if (can('appointments.view')) api<Appointment[]>(`patients/${patientId}/visits`).then(setVisits).catch(() => setVisits([]));
+    loadAccount(); loadVisit();
+  }, [patientId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Always show the latest record: reload when coming back to the window or switching tabs
-  // (another account may have added something meanwhile).
-  const refresh = () => api<PatientFile>(`patients/${patientId}`).then(setFile).catch(() => {});
+  // Always show the latest record when coming back to the window (another account may have changed it).
+  const refresh = () => { api<PatientFile>(`patients/${patientId}`).then(setFile).catch(() => {}); loadAccount(); loadVisit(); };
   useEffect(() => {
     const onFocus = () => { if (document.visibilityState === 'visible') refresh(); };
     window.addEventListener('focus', onFocus);
@@ -69,81 +103,157 @@ export default function PatientFilePage({ me, patientId, rooms, onBack, initialT
     try { setFile(await api<PatientFile>(path, body)); return true; }
     catch (e) { setError(errorMessage(t, e)); return false; }
   }
-
   async function save(path: string, body: object) {
     setBusy(true); setError(''); setMessage('');
     try { setFile(await api<PatientFile>(path, body)); setMessage(t('saved')); return true; }
     catch (e) { setError(errorMessage(t, e)); return false; }
     finally { setBusy(false); }
   }
+  async function flowAction(a: 'checkin' | 'prepay' | 'settle' | 'finish') {
+    setError('');
+    if (a === 'prepay' || a === 'settle') { setSheet(a); return; }
+    if (!visit) return;
+    try { await api(`appointments/${visit.id}/status`, { status: a === 'checkin' ? 'waiting' : 'completed' }); loadVisit(); }
+    catch (e) { setError(errorMessage(t, e)); }
+  }
 
-  if (!file) return <section className="card">{error ? <p role="alert" className="alert">{error}</p> : null}</section>;
+  if (!file) return (
+    <section className="pf">
+      {error ? <p role="alert" className="ui-note bad">{error}</p> : (
+        <div className="ui-card pf-header"><div className="pf-id"><span className="avatar lg ui-skel" /><div className="pf-who" style={{ display: 'grid', gap: 8, flex: 1 }}>
+          <span className="ui-skel" style={{ width: '40%', height: 22 }} /><span className="ui-skel" style={{ width: '60%' }} /></div></div></div>
+      )}
+    </section>
+  );
 
-  const age = file.birth_date ? Math.floor((Date.now() - new Date(file.birth_date).getTime()) / (365.25 * 24 * 3600 * 1000)) : null;
-  const tabs: { key: Tab; label: TextKey; show: boolean }[] = [
-    { key: 'details', label: 'tabDetails', show: true },
-    { key: 'chart', label: 'tabChart', show: file.can_see_medical },
-    { key: 'plans', label: 'tabPlans', show: file.can_see_medical },
-    { key: 'timeline', label: 'tabTimeline', show: file.can_see_medical },
-    { key: 'perio', label: 'tabPerio', show: file.can_see_medical },
-    { key: 'endo', label: 'tabEndo', show: file.can_see_medical },
-    { key: 'rx', label: 'tabRx', show: file.can_see_medical },
-    { key: 'consents', label: 'tabConsents', show: file.can_see_medical },
-    { key: 'account', label: 'tabAccount', show: can('finance.view') },
-    { key: 'lab', label: 'tabLab', show: can('lab.view') },
-    { key: 'medical', label: 'tabMedical', show: file.can_see_medical },
-    { key: 'allergies', label: 'tabAllergies', show: file.can_see_medical },
-    { key: 'attachments', label: 'tabAttachments', show: file.can_see_medical },
-    { key: 'visits', label: 'tabVisits', show: can('appointments.view') },
-  ];
+  const show: Record<Tab, boolean> = {
+    details: true, chart: file.can_see_medical, plans: file.can_see_medical, timeline: file.can_see_medical, perio: file.can_see_medical,
+    endo: file.can_see_medical, rx: file.can_see_medical, consents: file.can_see_medical, account: can('finance.view'), lab: can('lab.view'),
+    medical: file.can_see_medical, allergies: file.can_see_medical, attachments: file.can_see_medical, visits: can('appointments.view'),
+  };
+  const groups = GROUPS.map((g) => ({ ...g, subs: g.subs.filter((x) => show[x]) })).filter((g) => g.subs.length);
+  const group = groupOf(tab);
+  const current = groups.find((g) => g.key === group) ?? groups[0];
+  const pick = (g: Group) => { const target = groups.find((x) => x.key === g); if (target) { setTab(target.subs[0]); setMessage(''); setError(''); } };
+  const patient = { id: file.id, name: file.name };
+  const due = account ? Number(account.balance.due) : 0;
+  const nextVisit = (visits ?? []).filter((v) => v.status === 'booked' && new Date(v.start) > new Date()).sort((x, y) => x.start.localeCompare(y.start))[0];
 
   return (
-    <section className="card">
-      <div className="row">
-        <div>
-          <h1>{file.name}</h1>
-          <p className="muted num">
-            {file.phone || '—'}{age !== null && <> · {t('age')}: {age} {t('years')}</>}
-            {file.phone && <> <WhatsAppButton small phone={file.phone} kind="general" vars={{ name: file.name.split(' ')[0], clinic: me.clinic }} patientId={file.id} /></>}
-            {' · '}{t('registeredOn')} {dateFmt.format(new Date(file.created_at))}
-          </p>
-        </div>
-        <button className="btn ghost" onClick={onBack}>{t('backToList')}</button>
-      </div>
-      {file.allergies && <AllergyBanner allergies={file.allergies} />}
-      {can('finance.view') && <MoneyStrip key={`${tab}-${moneyTick}`} me={me} patient={{ id: file.id, name: file.name }} onChanged={() => setAccountKey((k) => k + 1)} />}
-      <SmartAlerts alerts={alerts} compact onOpen={(x) => setTab(x as Tab)} />
+    <section className="pf">
+      <PatientHeader me={me} file={file} rooms={rooms} visit={visit} account={account} alertsCount={alerts.length}
+        onBack={onBack} onGroup={(g) => pick(g)} onAction={flowAction}
+        onBook={can('appointments.book') && onBook ? () => onBook({ id: file.id, name: file.name, phone: file.phone }) : undefined}
+        onEdit={can('patients.edit') ? () => { pick('overview'); setEditing(true); } : undefined} />
 
-      <div className="tabs" role="tablist">
-        {tabs.filter((x) => x.show).map((x) => (
-          <button key={x.key} role="tab" aria-selected={tab === x.key} onClick={() => { setTab(x.key); setMessage(''); setError(''); refresh(); }}>
-            {t(x.label)}{x.key === 'allergies' && file.allergies && file.allergies.length > 0 && <span className="count">{file.allergies.length}</span>}
+      <nav className="ui-tabs pf-groups" role="tablist" aria-label={t('pfSections')}>
+        {groups.map((g) => (
+          <button key={g.key} role="tab" className="ui-tab" aria-selected={g.key === current.key} onClick={() => pick(g.key)}>
+            <g.icon size={17} aria-hidden /> {t(g.label)}
+            {g.key === 'medical' && file.allergies && file.allergies.length > 0 && <span className="ui-badge bad">{file.allergies.length}</span>}
+            {g.key === 'accounts' && due > 0 && <span className="ui-badge bad">!</span>}
+            {g.key === 'overview' && alerts.length > 0 && <span className="ui-badge info">{alerts.length}</span>}
           </button>
         ))}
-      </div>
-      {error && <p role="alert" className="alert">{error}</p>}
-      {message && <p className="success">{message}</p>}
+      </nav>
+      {current.subs.length > 1 && (
+        <div className="ui-subtabs" role="tablist" aria-label={t(current.label)}>
+          {current.subs.map((x) => (
+            <button key={x} role="tab" className="ui-subtab" aria-selected={tab === x} onClick={() => { setTab(x); setMessage(''); setError(''); }}>
+              {t(SUB_LABEL[x])}{x === 'allergies' && file.allergies && file.allergies.length > 0 && <span className="ui-badge bad" style={{ marginInlineStart: 6 }}>{file.allergies.length}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {error && <p role="alert" className="ui-note bad">{error}</p>}
+      {message && <p className="ui-note ok">{message}</p>}
 
-      {tab === 'details' && <DetailsTab file={file} editable={can('patients.edit')} busy={busy}
-        onSave={(body) => save(`patients/${file.id}`, body)} />}
-      {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
-      {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
-      {tab === 'timeline' && <TimelineTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'account' && <AccountTab key={accountKey} me={me} patient={{ id: file.id, name: file.name }} onChanged={() => setMoneyTick((k) => k + 1)} />}
-      {tab === 'consents' && <ConsentsTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'perio' && <PerioTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'endo' && <EndoTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'lab' && <LabCenter me={me} rooms={rooms} patientId={file.id} />}
-      {tab === 'rx' && <PrescriptionsTab me={me} patient={{ id: file.id, name: file.name }} />}
-      {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')}
-        updated={file.medical.updated_at ? `${dateTimeFmt.format(new Date(file.medical.updated_at))}${file.medical.updated_by_name ? ` — ${file.medical.updated_by_name}` : ''}` : null}
-        onSave={(body) => saveQuiet(`patients/${file.id}/medical`, body)} />}
-      {tab === 'allergies' && <AllergiesTab file={file} editable={can('patients.medical.edit')} busy={busy}
-        onAdd={(body) => save(`patients/${file.id}/allergies`, body)}
-        onRemove={(id) => save(`patients/${file.id}/allergies/${id}/remove`, {})} />}
-      {tab === 'attachments' && <AttachmentsTab patientId={file.id} canUpload={can('attachments.upload')}
-        canDelete={me.role === 'owner'} format={(d) => dateTimeFmt.format(new Date(d))} />}
-      {tab === 'visits' && <VisitsTab patientId={file.id} rooms={rooms} format={(d) => dateTimeFmt.format(new Date(d))} />}
+      <div className="pf-body">
+        {tab === 'details' && (
+          <div className="pf-overview">
+            <div className="pf-col">
+              {can('patients.medical') && (
+                <section className="ui-card">
+                  <div className="ui-card-head"><h3><Bell size={18} /> {t('smartTitle')}</h3>{alerts.length > 0 && <span className="ui-badge info">{alerts.length}</span>}</div>
+                  <div className="ui-card-body">{alerts.length ? <SmartAlerts alerts={alerts} onOpen={(x) => setTab(x as Tab)} /> : <p className="ui-empty"><Check size={22} />{t('csNoAlerts')}</p>}</div>
+                </section>
+              )}
+              <section className="ui-card">
+                <div className="ui-card-head"><h3><UserRound size={18} /> {t('pfPersonal')}</h3>
+                  {can('patients.edit') && !editing && <button className="ui-btn sm" onClick={() => setEditing(true)}><Pencil size={14} /> {t('edit')}</button>}</div>
+                <div className="ui-card-body">
+                  {editing ? (
+                    <DetailsTab file={file} editable busy={busy} onSave={async (body) => { const ok = await save(`patients/${file.id}`, body); if (ok) setEditing(false); return ok; }} />
+                  ) : (
+                    <dl className="pf-facts">
+                      <div><dt>{t('phone')}</dt><dd className="num" dir="ltr">{file.phone || '—'}</dd></div>
+                      <div><dt>{t('birthDate')}</dt><dd className="num">{file.birth_date ?? '—'}</dd></div>
+                      <div><dt>{t('email')}</dt><dd>{file.email || '—'}</dd></div>
+                      <div><dt>{t('address')}</dt><dd>{file.address || '—'}</dd></div>
+                      <div><dt>{t('emergencyName')}</dt><dd>{file.emergency_name || '—'}{file.emergency_phone && <span className="num" dir="ltr"> · {file.emergency_phone}</span>}</dd></div>
+                      <div><dt>{t('registeredOn')}</dt><dd>{dateFmt.format(new Date(file.created_at))}</dd></div>
+                      {file.notes && <div className="wide"><dt>{t('notes')}</dt><dd>{file.notes}</dd></div>}
+                    </dl>
+                  )}
+                </div>
+              </section>
+            </div>
+            <div className="pf-col">
+              {brief && (
+                <section className="ui-card">
+                  <div className="ui-card-head"><h3><Stethoscope size={18} /> {t('pfTreatmentNow')}</h3><button className="ui-btn sm ghost" onClick={() => setTab('plans')}>{t('csOpen')}</button></div>
+                  <div className="ui-card-body">
+                    {brief.plan_progress.total > 0 ? (
+                      <div className="pf-progress"><div className="bar"><span style={{ width: `${(100 * brief.plan_progress.done) / brief.plan_progress.total}%` }} /></div>
+                        <span className="num">{brief.plan_progress.done}/{brief.plan_progress.total}</span></div>
+                    ) : <p className="ui-empty">{t('wsNothingPlanned')}</p>}
+                    {brief.next_items.length > 0 && <ul className="pf-list">{brief.next_items.slice(0, 4).map((i) => <li key={i.id}>{i.name}{i.tooth && <span className="num muted"> · {i.tooth}</span>}</li>)}</ul>}
+                  </div>
+                </section>
+              )}
+              {visits && (
+                <section className="ui-card">
+                  <div className="ui-card-head"><h3><CalendarDays size={18} /> {t('pfNextVisit')}</h3></div>
+                  <div className="ui-card-body">{nextVisit ? <p className="pf-next"><b className="num">{dateTimeFmt.format(new Date(nextVisit.start))}</b></p> : <p className="ui-empty">{t('pfNoNextVisit')}</p>}
+                    {!nextVisit && can('appointments.book') && onBook && <button className="ui-btn sm" onClick={() => onBook({ id: file.id, name: file.name, phone: file.phone })}><CalendarPlus size={15} /> {t('newAppointment')}</button>}</div>
+                </section>
+              )}
+              {account && (
+                <section className="ui-card">
+                  <div className="ui-card-head"><h3><Wallet size={18} /> {t('pfGroupAccounts')}</h3><button className="ui-btn sm ghost" onClick={() => pick('accounts')}>{t('csOpen')}</button></div>
+                  <div className="ui-card-body pf-money">
+                    <div><span>{due < 0 ? t('finCredit') : t('finDueNow')}</span><b className={`num ${due > 0 ? 'bad' : ''}`}>{money(Math.abs(due))}</b></div>
+                    <div><span>{t('finUnbilled')}</span><b className="num">{account.unbilled.length}</b></div>
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
+        )}
+        {tab === 'chart' && <DentalChart me={me} patientId={file.id} patientName={file.name} />}
+        {tab === 'plans' && <PlansTab me={me} patient={{ id: file.id, name: file.name, phone: file.phone }} rooms={rooms} />}
+        {tab === 'timeline' && <TimelineTab me={me} patient={patient} />}
+        {tab === 'account' && <AccountTab key={accountKey} me={me} patient={patient} onChanged={loadAccount} />}
+        {tab === 'consents' && <ConsentsTab me={me} patient={patient} />}
+        {tab === 'perio' && <PerioTab me={me} patient={patient} />}
+        {tab === 'endo' && <EndoTab me={me} patient={patient} />}
+        {tab === 'lab' && <LabCenter me={me} rooms={rooms} patientId={file.id} />}
+        {tab === 'rx' && <PrescriptionsTab me={me} patient={patient} />}
+        {tab === 'medical' && file.medical && <MedicalTab file={file} editable={can('patients.medical.edit')}
+          updated={file.medical.updated_at ? `${dateTimeFmt.format(new Date(file.medical.updated_at))}${file.medical.updated_by_name ? ` — ${file.medical.updated_by_name}` : ''}` : null}
+          onSave={(body) => saveQuiet(`patients/${file.id}/medical`, body)} />}
+        {tab === 'allergies' && <AllergiesTab file={file} editable={can('patients.medical.edit')} busy={busy}
+          onAdd={(body) => save(`patients/${file.id}/allergies`, body)}
+          onRemove={(id) => save(`patients/${file.id}/allergies/${id}/remove`, {})} />}
+        {tab === 'attachments' && <AttachmentsTab patientId={file.id} canUpload={can('attachments.upload')}
+          canDelete={me.role === 'owner'} format={(d) => dateTimeFmt.format(new Date(d))} />}
+        {tab === 'visits' && <VisitsTab patientId={file.id} rooms={rooms} format={(d) => dateTimeFmt.format(new Date(d))} />}
+      </div>
+
+      {sheet === 'prepay' && account && <PaymentDialog patient={patient} account={account} initial onClose={() => setSheet(null)}
+        onDone={() => { setSheet(null); loadAccount(); setAccountKey((k) => k + 1); }} />}
+      {sheet === 'settle' && account && <CheckoutDialog patient={patient} account={account} onClose={() => setSheet(null)}
+        onDone={() => { setSheet(null); loadAccount(); setAccountKey((k) => k + 1); }} />}
     </section>
   );
 }

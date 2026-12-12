@@ -1,0 +1,104 @@
+/* ==========================================================================================
+   Patient file + accounts & payment (pilot screens of the KOPA design system).
+   ========================================================================================== */
+.pf { display: grid; gap: var(--s-4); font-family: var(--font); }
+.pf-header { padding: var(--s-4) var(--s-5); display: grid; gap: var(--s-3); }
+.pf-id { display: flex; align-items: center; gap: var(--s-4); }
+.pf-back { flex: none; }
+.pf-who { min-width: 0; flex: 1; }
+.pf-who h1 { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); font-weight: var(--fw-bold); letter-spacing: -.01em; }
+.pf-meta { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 0 var(--s-3); color: var(--ink-2); font-size: var(--fs-sm); }
+.pf-meta > span + span::before { content: "•"; margin-inline-end: var(--s-3); color: var(--line-strong); }
+.pf-meta b { color: var(--ink); font-weight: var(--fw-semibold); }
+.pf-actions { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+.pf-actions .btn.wa { height: 36px; width: 36px; justify-content: center; padding: 0; border-radius: var(--r-md); }
+.pf-signals { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.pf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.pf-dot.st-waiting { background: var(--warn); } .pf-dot.st-called, .pf-dot.st-with_doctor { background: var(--info); }
+.pf-dot.st-reception { background: var(--gold-500); } .pf-dot.st-completed { background: var(--ok); }
+.pf-flow { border-top: 1px solid var(--line); padding-top: var(--s-3); }
+.pf-groups { margin-top: calc(-1 * var(--s-1)); }
+.pf-body { display: grid; gap: var(--s-4); min-width: 0; }
+.pf-overview { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+.pf-col { display: grid; gap: var(--s-4); min-width: 0; }
+.pf-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-5); margin: 0; }
+.pf-facts > div { display: grid; gap: 2px; min-width: 0; } .pf-facts .wide { grid-column: 1 / -1; }
+.pf-facts dt { font-size: var(--fs-xs); color: var(--ink-3); } .pf-facts dd { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.pf-progress { display: flex; align-items: center; gap: var(--s-3); }
+.pf-progress .bar { flex: 1; height: 8px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+.pf-progress .bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.pf-list { margin: var(--s-3) 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--fs-md); }
+.pf-list li::before { content: "•"; color: var(--accent); margin-inline-end: 6px; }
+.pf-list .muted { color: var(--ink-3); }
+.pf-next { margin: 0 0 var(--s-2); font-size: var(--fs-lg); }
+.pf-money { display: grid; gap: var(--s-2); }
+.pf-money > div { display: flex; justify-content: space-between; color: var(--ink-2); }
+.pf-money b { color: var(--ink); font-size: var(--fs-lg); } .pf-money b.bad { color: var(--bad); }
+.pf .ui-empty { padding: var(--s-3); }
+/* tools inside the file keep their own look; give them the same surface */
+.pf-body > section.card, .pf-body > .card { border-radius: var(--r-lg); }
+
+/* ---- Accounts ---- */
+.acct { display: grid; gap: var(--s-4); }
+.acct-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; padding: var(--s-5); }
+.acct-balance { display: grid; gap: 4px; }
+.acct-balance .lbl { font-size: var(--fs-sm); color: var(--ink-2); }
+.acct-balance strong { font-size: var(--fs-3xl); font-weight: var(--fw-bold); line-height: 1.1; letter-spacing: -.01em; }
+.acct-balance strong.bad { color: var(--bad); } .acct-balance strong.ok { color: var(--ok); }
+.acct-break { display: flex; flex-wrap: wrap; gap: var(--s-4); font-size: var(--fs-sm); color: var(--ink-3); }
+.acct-break b { color: var(--ink-2); font-weight: var(--fw-semibold); } .acct-break .warn, .acct-break .warn b { color: var(--warn); }
+.acct-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.acct-selbar { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-3);
+  background: var(--surface-2); border-radius: var(--r-md); font-size: var(--fs-md); }
+.acct-kind { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; margin-inline-end: 6px; vertical-align: middle;
+  background: var(--surface-3); color: var(--ink-2); }
+.acct-kind.payment { background: var(--ok-soft); color: var(--ok); } .acct-kind.refund { background: var(--bad-soft); color: var(--bad); }
+.acct-in { color: var(--ok); font-weight: var(--fw-semibold); } .acct-out { color: var(--bad); font-weight: var(--fw-semibold); }
+.acct-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--s-3); }
+.acct-amount { display: flex; gap: var(--s-2); } .acct-amount select { width: 110px; height: 56px; }
+.ui-card-head .ui-subtabs { flex: none; }
+
+/* Side sheets get the system look (header, sticky footer) */
+.kw-panel { font-family: var(--font); }
+.kw-panel-head { padding: var(--s-4) var(--s-5); }
+.kw-panel-head h2 { font-size: var(--fs-xl); }
+.kw-panel-sub { margin: 2px 0 0; color: var(--ink-3); font-size: var(--fs-sm); }
+.kw-panel-body { padding: var(--s-5); }
+.kw-panel-foot { flex: none; padding: var(--s-4) var(--s-5); border-top: 1px solid var(--line); background: var(--surface-1); display: grid; gap: var(--s-3);
+  box-shadow: 0 -10px 20px -16px rgba(0,0,0,.35); }
+.kw-panel-foot .ui-btn.lg { width: 100%; }
+.ui-steps-v .fin-editor { gap: var(--s-2); }
+
+@media (max-width: 900px) {
+  .pf-overview { grid-template-columns: minmax(0, 1fr); }
+  .pf-id { flex-wrap: wrap; } .pf-actions { width: 100%; } .pf-actions .ui-btn.primary { flex: 1; }
+  .pf-who h1 { font-size: var(--fs-xl); }
+  .pf-facts { grid-template-columns: minmax(0, 1fr); }
+  .acct-summary { padding: var(--s-4); } .acct-actions { width: 100%; } .acct-actions .ui-btn.primary { flex: 1; }
+  .ui-card-head { flex-wrap: wrap; }
+}
+.pf > *, .pf-header > *, .acct > * { min-width: 0; }
+.pf-flow, .pf-groups { overflow-x: auto; scrollbar-width: none; }
+.pf-flow::-webkit-scrollbar, .pf-groups::-webkit-scrollbar { display: none; }
+.pf-flow .ui-steps { min-width: 640px; }
+.pf-groups { flex-wrap: nowrap; }
+.pf-groups .ui-tab { flex: none; }
+@media (max-width: 600px) {
+  .pf-header { padding: var(--s-4); }
+  .pf-signals { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .pf-signals .ui-chip { flex: none; }
+  .app-topbar .search, .app-topbar input[type=search] { min-width: 0; }
+}
+@media (max-width: 600px) {
+  /* ledger becomes stacked rows: date + amount, then document + status */
+  .acct .ui-table thead { display: none; }
+  .acct .ui-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s-3); padding: var(--s-3); border-bottom: 1px solid var(--line); }
+  .acct .ui-table td { padding: 0 !important; border: 0 !important; white-space: nowrap; }
+  .acct .ui-table td.end { text-align: end; }
+  .acct-ledger tr { grid-template-areas: "doc amount" "date status"; }
+  .acct-ledger td:nth-child(1) { grid-area: date; } .acct-ledger td:nth-child(2) { grid-area: doc; }
+  .acct-ledger td:nth-child(3) { display: none; } .acct-ledger td:nth-child(4) { grid-area: status; justify-self: end; }
+  .acct-ledger td:nth-child(5) { grid-area: amount; }
+  .acct-actions { display: grid; grid-template-columns: 1fr auto auto; }
+  .acct-actions .ui-btn { padding-inline: var(--s-3); }
+}

@@ -148,3 +148,19 @@ button.result:hover, button.result:focus-visible { background: var(--surface-3);
 .topbar { background: var(--brand-800); min-height: var(--topbar-h); }
 .topbar .btn.light, .topbar .btn.ghost { color: #fff; background: transparent; border-color: rgba(255,255,255,.3); }
 .topbar .btn.light:hover, .topbar .btn.ghost:hover { background: rgba(255,255,255,.1); }
+
+/* Big amounts never spill out of their box */
+.kw-kpis { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.kw-kpi { min-width: 0; }
+.kw-kpi-text { min-width: 0; }
+.kw-kpi-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 4px; line-height: 1.15; }
+.kw-kpi-value.l { font-size: var(--fs-xl) !important; } .kw-kpi-value.xl { font-size: var(--fs-lg) !important; }
+.kw-kpi-unit { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--ink-3); }
+.kpi, .stat, .pf-money > div, .ui-sum > div { min-width: 0; }
+.kpi b, .stat strong, .acct-balance strong, .ui-money, .pf-money b, .ui-sum strong { overflow-wrap: anywhere; }
+.acct-balance strong { font-size: clamp(var(--fs-2xl), 4vw, var(--fs-3xl)); }
+/* Dynamic width: each figure box grows to fit its number, the row wraps when space runs out */
+.kw-kpis { display: flex; flex-wrap: wrap; }
+.kw-kpi { flex: 1 1 180px; min-width: fit-content; max-width: 100%; }
+.kw-kpi-value.l { font-size: var(--fs-2xl) !important; }
+@media (max-width: 600px) { .kw-kpi { flex-basis: 150px; } .kw-kpi-value.xl { font-size: var(--fs-xl) !important; } }

@@ -146,3 +146,4 @@ Plan (units): 1 invoices + payments + receipts verification · 2 quotes with onl
 - Checked: Arabic/English, light/dark, desktop 1440 / phone 390 (no horizontal overflow), full visit path in the browser.
 - Awaiting Khaled's approval before applying to other screens.
 - 2026-12-12: design applied to the whole system (legacy.css bridge + tokens in style.css); all pages checked AR/EN, light/dark, phone.
+- 2026-12-12: KPI boxes grow with large amounts (currency as small suffix, flexible row); audit labels translated for finance/stock/CRM actions.

@@ -30,9 +30,20 @@ export function Kpi({ icon, label, value, tone, onClick, hint }: {
   return (
     <button type="button" className={`kw-kpi ${tone ?? ''}`} onClick={onClick} disabled={!onClick} title={hint}>
       <span className="kw-kpi-icon"><Icon name={icon} size={20} /></span>
-      <span className="kw-kpi-text"><strong className="num">{value ?? '—'}</strong><span>{label}</span></span>
+      <span className="kw-kpi-text"><KpiValue value={value} /><span>{label}</span></span>
     </button>
   );
+}
+
+/** Big figures (Sudanese amounts run to millions): the currency word drops to a small suffix and long numbers
+ *  shrink a step, so a figure never spills out of its box. */
+function KpiValue({ value }: { value: number | string | null }) {
+  if (value === null || value === undefined) return <strong className="num">—</strong>;
+  const text = String(value);
+  const m = /^([\d.,\s+\-−%]+)\s+(\D.*)$/.exec(text);
+  const num = m ? m[1].trim() : text;
+  const size = num.length > 11 ? 'xl' : num.length > 8 ? 'l' : '';
+  return <strong className={`num kw-kpi-value ${size}`}>{num}{m && <small className="kw-kpi-unit">{m[2]}</small>}</strong>;
 }
 
 /** A card that is always shown: when empty it says so (never silently hidden). */
@@ -117,5 +128,5 @@ export function actionLabel(t: (k: never) => string, action: string): string {
   const [area, verb = ''] = action.split('.');
   const a = `area_${area}`, v = `verb_${verb.split('_')[0]}`;
   const tt = t as unknown as (k: string) => string;
-  return `${hasText(a) ? tt(a) : area}: ${hasText(v) ? tt(v) : tt('verb_update')}`;
+  return `${hasText(a) ? tt(a) : tt('area_other')}: ${hasText(v) ? tt(v) : tt('verb_update')}`;
 }

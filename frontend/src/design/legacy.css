@@ -1,0 +1,150 @@
+/* ==========================================================================================
+   KOPA Design System — bridge for screens written before the system (approved 2026-12-12).
+   The older building blocks (.card .btn .badge .table .tile .modal .drawer .segmented .kpi .kw-*,
+   form fields) are restyled here from the tokens, so every screen shares one look without
+   rewriting its logic. New work uses the ui-* components directly.
+   ========================================================================================== */
+body { font-family: var(--font); background: var(--canvas); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh);
+  -webkit-font-smoothing: antialiased; }
+h1 { font-size: var(--fs-2xl); font-weight: var(--fw-bold); letter-spacing: -.01em; line-height: var(--lh-tight); }
+h2 { font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+h3 { font-weight: var(--fw-semibold); }
+.app-content.page { max-width: var(--content-max); padding: var(--s-6) var(--s-6) var(--s-10); gap: var(--s-4); }
+.muted { color: var(--ink-3); }
+
+/* Surfaces */
+.card, .stat, .kpi, .kw-card, .tile, fieldset { border-color: var(--line); }
+.card { border-radius: var(--r-lg); padding: var(--s-5); box-shadow: var(--shadow-xs); background: var(--surface-1); }
+.card > h2:first-child, .card > header h2, .card > .row:first-child h2 { font-size: var(--fs-lg); }
+.tile { border-radius: var(--r-md); background: var(--surface-1); transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.tile.clickable:hover { border-color: var(--brand-300); box-shadow: var(--shadow-sm); }
+fieldset { border-radius: var(--r-lg); background: var(--surface-1); }
+legend { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+
+/* Buttons: same sizes and states as .ui-btn */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 36px; padding: 0 var(--s-4);
+  border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface-1); color: var(--ink);
+  font: var(--fw-medium) var(--fs-md)/1.2 var(--font); cursor: pointer; white-space: nowrap;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast), box-shadow var(--t-fast); }
+.btn:hover:not(:disabled) { background: var(--surface-3); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.btn.primary, label.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+.btn.ghost:hover:not(:disabled) { color: var(--ink); }
+.btn.small { min-height: 30px; padding: 0 var(--s-3); font-size: var(--fs-sm); border-radius: var(--r-sm); }
+.btn.danger, .btn.end-session { background: var(--bad); border-color: var(--bad); color: #fff; }
+.dark .btn.danger, .dark .btn.end-session { background: #b42318; border-color: #b42318; }
+.btn.subtle { background: var(--surface-1); border-color: var(--bad-line); color: var(--bad); }
+.btn.warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn); }
+.btn.huge { min-height: 56px; font-size: var(--fs-xl); border-radius: var(--r-lg); }
+label.btn { color: var(--ink); }
+.btn.wa { background: #1fa855; border-color: #1fa855; color: #fff; }
+button.link { color: var(--accent-ink); text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Form fields */
+label { color: var(--ink-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea {
+  min-height: 38px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-1); color: var(--ink);
+  font: var(--fs-md)/1.4 var(--font); padding: 8px 12px; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand-400); box-shadow: var(--focus); }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; }
+.hint { color: var(--ink-3); font-size: var(--fs-sm); }
+p.hint, div.hint { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--ink-2); }
+.error, p.error { color: var(--bad); }
+.success, .ok { color: var(--ok); }
+
+/* Status */
+.badge, .pill-status { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 8px; border-radius: var(--r-full);
+  font-size: var(--fs-xs); font-weight: var(--fw-medium); background: var(--surface-3); color: var(--ink-2); }
+.badge.danger, .badge.urgent, .pill-status.st-refused { background: var(--bad-soft); color: var(--bad); }
+.badge.late, .pill-status.st-pending { background: var(--warn-soft); color: var(--warn); }
+.pill-status.st-final { background: var(--ok-soft); color: var(--ok); }
+.chip { border-color: var(--line); background: var(--surface-1); font-size: var(--fs-sm); }
+.chip.on { background: var(--accent-soft); border-color: var(--brand-300); color: var(--accent-ink); }
+.banner { background: var(--warn-soft); color: var(--warn); border-bottom: 1px solid var(--warn-line); font-size: var(--fs-sm); }
+
+/* Tables */
+.table-wrap { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-1); }
+.table { font-size: var(--fs-md); }
+.table th { background: var(--surface-2); color: var(--ink-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: none;
+  letter-spacing: .02em; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover td { background: var(--surface-2); }
+
+/* Segmented choices = ui-subtabs look */
+.segmented { display: inline-flex; gap: 2px; padding: 3px; border: 0; border-radius: var(--r-md); background: var(--surface-3); overflow: visible; }
+.segmented button { border-radius: 7px; padding: 6px 12px; font: var(--fw-medium) var(--fs-sm)/1.2 var(--font); color: var(--ink-2); }
+.segmented button:hover { color: var(--ink); }
+.segmented button[aria-selected=true], .segmented button.on, .segmented button[aria-checked=true], .segmented button[aria-pressed=true] {
+  background: var(--surface-1); color: var(--ink); box-shadow: var(--shadow-sm); }
+.segmented button.qc-fail[aria-checked=true] { background: var(--bad-soft); color: var(--bad); }
+
+/* KPI figures */
+.kpi, .stat { border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--shadow-xs); }
+.kpi b, .stat strong { font-weight: var(--fw-bold); letter-spacing: -.01em; }
+.kpi span { color: var(--ink-3); }
+
+/* Workspace kit */
+.kw-header h1 { font-size: var(--fs-2xl); }
+.kw-kpi { border-radius: var(--r-lg); border-color: var(--line); box-shadow: var(--shadow-xs); padding: var(--s-3) var(--s-4); }
+.kw-kpi:not(:disabled):hover { border-color: var(--brand-300); box-shadow: var(--shadow-md); }
+.kw-kpi-icon { background: var(--accent-soft); color: var(--accent-ink); border-radius: var(--r-md); }
+.kw-kpi-text strong { font-size: var(--fs-2xl); letter-spacing: -.01em; }
+.kw-kpi-text span { color: var(--ink-3); }
+.kw-card { border-radius: var(--r-lg); padding: var(--s-4) var(--s-5); box-shadow: var(--shadow-xs); gap: var(--s-3); }
+.kw-card h3 { font-size: var(--fs-lg); }
+.kw-card h3 svg { color: var(--accent-ink); }
+.kw-card .count { background: var(--surface-3); color: var(--ink-2); }
+.kw-list li { border-bottom-style: solid; border-color: var(--line); padding-block: 6px; }
+.kw-alerts button { border-radius: var(--r-md); }
+.kw-panel { background: var(--surface-1); box-shadow: var(--shadow-lg); border-inline-start: 1px solid var(--line); }
+.sync-badge { font-size: var(--fs-xs); }
+
+/* Dialogs and drawers */
+.modal-backdrop, .drawer-backdrop { background: rgba(10, 20, 16, .45); backdrop-filter: blur(2px); }
+.modal { border-radius: var(--r-xl); box-shadow: var(--shadow-lg); border: 1px solid var(--line); background: var(--surface-1); }
+.modal h2 { font-size: var(--fs-xl); }
+.drawer { background: var(--canvas); }
+.drawer-head, .drawer-foot { background: var(--surface-1); border-color: var(--line); }
+.drawer-head h2 { font-size: var(--fs-xl); }
+
+/* Search results / menus */
+.search-results { border-radius: var(--r-lg); box-shadow: var(--shadow-lg); border: 1px solid var(--line); }
+.search-results h4 { color: var(--ink-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+button.result:hover, button.result:focus-visible { background: var(--surface-3); }
+
+@media (max-width: 960px) { .app-content.page { padding: var(--s-4) var(--s-3) var(--s-8); } }
+
+/* Page sections (.tabs) = underline tabs like the patient file */
+.tabs { gap: var(--s-1); margin: 0 0 var(--s-2); border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tabs button { border: 0; border-radius: 0; background: transparent; color: var(--ink-2); padding: 10px 14px; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; font: var(--fw-medium) var(--fs-md)/1.2 var(--font); white-space: nowrap; flex: none; }
+.tabs button:hover { color: var(--ink); background: transparent; }
+.tabs button[aria-selected=true] { background: transparent; color: var(--accent-ink); border-bottom-color: var(--accent); }
+/* Wizard steps keep a pill look but with tokens */
+.steps button { border-color: var(--line); background: var(--surface-1); border-radius: var(--r-full); }
+.steps button.current { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pill { border-color: var(--line); font-size: var(--fs-sm); }
+.pill.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--brand-300); }
+
+/* A page whose whole content sat in one big card: the title now sits on the page, content keeps its own surfaces */
+.app-content > .card:has(> h1:first-child), .app-content > .card:has(> .row:first-child > h1),
+.app-content > .card:has(> header:first-child h1), .app-content > section.card:has(h1) {
+  background: transparent; border: 0; box-shadow: none; padding: 0; }
+.app-content > .card:has(h1) > .table-wrap, .app-content > .card:has(h1) form > fieldset { background: var(--surface-1); }
+
+/* Finance tables = the shared table look */
+.fin-table th { background: var(--surface-2); color: var(--ink-3); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.fin-table th, .fin-table td { border-color: var(--line); }
+.pl-who { display: inline-flex; align-items: center; gap: var(--s-3); }
+.pl-who > span:last-child { display: grid; line-height: 1.3; } .pl-who small { font-size: var(--fs-xs); }
+.table tr.click { cursor: pointer; }
+.app-content > * { min-width: 0; }
+.app-content .table-wrap, .app-content .fin-scroll { max-width: 100%; overflow-x: auto; }
+/* Signed-out top bar (login) */
+.topbar { background: var(--brand-800); min-height: var(--topbar-h); }
+.topbar .btn.light, .topbar .btn.ghost { color: #fff; background: transparent; border-color: rgba(255,255,255,.3); }
+.topbar .btn.light:hover, .topbar .btn.ghost:hover { background: rgba(255,255,255,.1); }

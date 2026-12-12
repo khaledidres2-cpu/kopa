@@ -1,3 +1,4 @@
+import { initialsOf } from '../shell/Sidebar';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { errorMessage, useLang } from '../../i18n';
@@ -36,8 +37,9 @@ export default function PatientsPage({ me, reloadKey, onOpen, onNew, onBook }: P
             <thead><tr><th>{t('name')}</th><th>{t('phone')}</th><th></th><th></th></tr></thead>
             <tbody>
               {patients.map((p) => (
-                <tr key={p.id} onClick={() => onOpen(p.id)}>
-                  <td><strong>{p.name}</strong></td>
+                <tr key={p.id} className="click" onClick={() => onOpen(p.id)}>
+                  <td><span className="pl-who"><span className="avatar" aria-hidden>{initialsOf(p.name)}</span><span><strong>{p.name}</strong>
+                    <small className="muted num">{t('pfFileNo')} {String(p.id).padStart(5, '0')}</small></span></span></td>
                   <td className="num">{p.phone || '—'}</td>
                   <td>{flags.includes(p.id) && <span className="badge danger">⚠ {t('allergyWarning')}</span>}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>

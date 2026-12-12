@@ -61,6 +61,7 @@
 
   /* Legacy names → tokens */
   --green: var(--brand-700); --green-dark: var(--brand-800); --gold: var(--gold-500);
+  --card: var(--surface-1);
   --bg: var(--canvas); --surface: var(--surface-1); --text: var(--ink); --muted: var(--ink-2);
   --border: var(--line); --danger: var(--bad); --warn-bg: var(--warn-soft);
 }
@@ -75,7 +76,7 @@
   --bad: #ff9b8f; --bad-soft: #2d1513; --bad-line: #6b2a22;
   --info: #84caff; --info-soft: #0e2234; --info-line: #1f4b72;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .4); --shadow-md: 0 8px 20px -6px rgba(0, 0, 0, .55); --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, .7);
-  --green: var(--accent); --gold: #d8b263; --bg: var(--canvas); --surface: var(--surface-1); --text: var(--ink); --muted: var(--ink-2);
+  --card: var(--surface-1); --green: var(--accent); --gold: #d8b263; --bg: var(--canvas); --surface: var(--surface-1); --text: var(--ink); --muted: var(--ink-2);
   --border: var(--line); --danger: var(--bad); --warn-bg: var(--warn-soft);
 }
 

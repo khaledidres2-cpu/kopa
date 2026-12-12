@@ -54,12 +54,13 @@ Dental clinic management SaaS (multi-tenant). Kopa (Sudan) is the first clinic. 
 - Navigation: QuickSearch = patients + LAB codes per permission, favourites/recent per person on the device (`lib/recent.ts`, names only, wiped on sign-out); NotificationBell (same workspace data, opens the record/tab); shortcuts "/" search, Alt+N new patient, Alt+B booking.
 - Future roles (accountant, cashier, purchasing, storekeeper, HR, customer service, marketing, branch manager, executive) get a home of the same shape: add their block to workspace.py behind a permission, and a Home component from the kit. Finance/inventory/HR spaces are NOT shown until built (no placeholders).
 
-## Design system pilot (Khaled's UX brief, 2026-12-12 — awaiting his approval)
+## Design system (Khaled's UX brief, 2026-12-12 — pilot APPROVED, applied to the whole system)
 - See docs/DESIGN_SYSTEM.md. Tokens `design/tokens.css`, components `design/ui.css` (`ui-` prefix), shell `design/shell.css`
   + `components/shell/Sidebar.tsx`, patient/accounts `design/patient.css`, `components/patient/PatientHeader.tsx`
   (guided visit path: check-in → initial payment → waiting → exam → plan → treatment → settlement → departure).
 - Applied ONLY to: app shell + sidebar, patient file (5 groups), accounts & payment (side sheets with running totals).
-  Khaled: "do not generalise the new design before I approve the three screens". After approval migrate screen by screen.
+  Khaled approved 2026-12-12 and asked to apply it everywhere: `design/legacy.css` bridges all older screens to the tokens.
+  New UI should use ui-* classes; never hard-code colours (use tokens).
 - Payment starts before treatment: initial payment stays as credit; at checkout `apply_credit` attaches it to the invoice.
 
 ## Code layout

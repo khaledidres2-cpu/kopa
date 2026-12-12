@@ -145,3 +145,4 @@ Plan (units): 1 invoices + payments + receipts verification · 2 quotes with onl
 - Backend: account plans carry status; checkout attaches on-account credit to the invoice (test added).
 - Checked: Arabic/English, light/dark, desktop 1440 / phone 390 (no horizontal overflow), full visit path in the browser.
 - Awaiting Khaled's approval before applying to other screens.
+- 2026-12-12: design applied to the whole system (legacy.css bridge + tokens in style.css); all pages checked AR/EN, light/dark, phone.

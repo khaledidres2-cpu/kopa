@@ -1,8 +1,7 @@
 # KOPA Design System (pilot, 2026-12-12)
 
-Status: applied to 3 pilot screens only — app shell + sidebar, patient file, accounts & payment.
-The rest of the system keeps its old look until Khaled approves the pilot; then it is applied screen by screen
-(no functional rebuild).
+Status: pilot (shell, patient file, accounts & payment) approved by Khaled 2026-12-12 and applied to the whole system the
+same day through `design/legacy.css` (bridge that restyles the older building blocks from the tokens) — no functional change.
 
 ## 1. Evaluation of the old interface (what was wrong)
 - No shared foundation: colours, sizes and spacing hard-coded per screen (`style.css` ~ one file, many one-offs);
@@ -63,3 +62,11 @@ no placeholder or fake buttons; every list says clearly when it is empty.
 Migrate one screen at a time: replace page-local classes with `ui-*`, wrap page tools in `SidePanel`, then delete the
 old CSS for that screen. Order proposed: Today's line → Calendar → Patients list → Finance → Growth → Inventory/Team →
 Settings.
+
+## 6. Whole-system rollout (2026-12-12)
+- `design/legacy.css`: body/type, cards, buttons, fields, badges, tables, segmented, KPIs, workspace kit, dialogs, drawers,
+  page tabs (underline), one-card pages lose the outer box, mobile overflow guard (`.app-content > * { min-width: 0 }`).
+- `style.css`: fixed greys/reds/ambers/greens replaced by tokens (dark-mode rules keep their tuned values).
+- Patients list: initials avatar + file number.
+- Checked every menu page as owner (Arabic light, English dark, phone 390 px — no sideways scrolling), every role's home,
+  new patient and booking windows, sign-in.

@@ -9,6 +9,7 @@ import './style.css';
 import './design/tokens.css';
 import './design/ui.css';
 import './design/shell.css';
+import './design/legacy.css';
 import './design/patient.css';
 import App from './App';
 

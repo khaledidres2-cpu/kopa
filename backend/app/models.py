@@ -884,3 +884,101 @@ class VisitRating(Base):
     rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Phase 5: operations — inventory, staff tasks, attendance ------------------------------------------
+
+class StockItem(Base):
+    """A consumable or material the clinic keeps (gloves, anaesthetic cartridges, composite...)."""
+    __tablename__ = "stock_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    category: Mapped[str] = mapped_column(String(60), default="")
+    unit: Mapped[str] = mapped_column(String(30), default="")           # piece, box, cartridge, ml...
+    code: Mapped[str] = mapped_column(String(60), default="")           # barcode / supplier code
+    supplier: Mapped[str] = mapped_column(String(150), default="")
+    location: Mapped[str] = mapped_column(String(100), default="")
+    reorder_level: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))   # last purchase cost (SDG)
+    tracks_expiry: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StockBatch(Base):
+    """One delivery (lot) with its own expiry date. Use takes from the batch that expires first."""
+    __tablename__ = "stock_batches"
+    __table_args__ = (Index("ix_stock_batches_item", "tenant_id", "item_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("stock_items.id"))
+    lot: Mapped[str] = mapped_column(String(60), default="")
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))            # what is left
+    received_qty: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StockMove(Base):
+    """Every change of stock, never edited: receive (+), use (−), auto (− procedure done), adjust (±), waste (−),
+    expired (−). `shortage` > 0 means the procedure needed more than was in stock."""
+    __tablename__ = "stock_moves"
+    __table_args__ = (Index("ix_stock_moves_item", "tenant_id", "item_id", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("stock_items.id"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("stock_batches.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))            # signed
+    shortage: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    treatment_item_id: Mapped[int | None] = mapped_column(ForeignKey("treatment_items.id"), nullable=True)
+    by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProcedureSupply(Base):
+    """What a procedure uses from stock (e.g. root canal → 2 anaesthetic cartridges + 1 file set)."""
+    __tablename__ = "procedure_supplies"
+    __table_args__ = (UniqueConstraint("tenant_id", "procedure_id", "item_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    procedure_id: Mapped[int] = mapped_column(ForeignKey("library_items.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("stock_items.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+
+class StaffTask(Base):
+    """Day-to-day work given to a staff member (not clinical care tasks)."""
+    __tablename__ = "staff_tasks"
+    __table_args__ = (Index("ix_staff_tasks_assignee", "tenant_id", "assignee_id", "status"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    details: Mapped[str] = mapped_column(String(1000), default="")
+    assignee_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    priority: Mapped[str] = mapped_column(String(6), default="normal")   # normal | high
+    status: Mapped[str] = mapped_column(String(9), default="open")       # open | done | cancelled
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Attendance(Base):
+    """A staff member's working day: check-in / check-out (by themselves; corrections by the owner with a reason)."""
+    __tablename__ = "attendance"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "day"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    day: Mapped[date] = mapped_column(Date)
+    check_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    check_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="present")    # present | absent | leave
+    note: Mapped[str] = mapped_column(String(300), default="")
+    edited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

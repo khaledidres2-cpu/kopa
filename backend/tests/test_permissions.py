@@ -7,7 +7,7 @@ def test_defaults_are_reported(client):
     data = client.get("/api/permissions").json()
     assert "patients.create" in data["roles"]["reception"]
     assert data["roles"]["accountant"] == ["finance.bill", "finance.expenses", "finance.reports", "finance.verify",
-                                          "finance.view", "lab.costs", "patients.view"]
+                                          "finance.view", "inventory.view", "lab.costs", "patients.view"]
     client.login_as("reception")
     assert "appointments.book" in client.get("/api/me").json()["permissions"]
 

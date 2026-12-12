@@ -22,6 +22,8 @@ import LabCenter from './components/lab/LabCenter';
 import FinancePage from './components/finance/FinancePage';
 import PublicQuote from './components/finance/PublicQuote';
 import GrowthPage from './components/crm/GrowthPage';
+import InventoryPage from './components/ops/InventoryPage';
+import TeamPage from './components/ops/TeamPage';
 import { PublicBooking, PublicRating } from './components/crm/PublicPages';
 import ReportsPage from './components/clinical/ReportsPage';
 import UpdateNotice from './components/UpdateNotice';
@@ -31,7 +33,7 @@ import OfflineBar from './components/OfflineBar';
 import { clearCopy, clearOutbox, outboxCount, setOutboxOwner } from './lib/offline';
 import { clearAllDrafts } from './lib/drafts';
 
-type Page = 'home' | 'today' | 'finance' | 'growth' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
+type Page = 'home' | 'today' | 'finance' | 'growth' | 'inventory' | 'team' | 'calendar' | 'patients' | 'patient' | 'library' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'account';
 
 // Remember language/theme on this device only. Storage can be unavailable, so never let it crash the app.
 function readSetting(key: string, fallback: string) {
@@ -143,6 +145,8 @@ export default function App() {
     { page: 'users', label: 'navUsers', show: isOwner },
     { page: 'finance', label: 'navFinance', show: can('finance.view') },
     { page: 'growth', label: 'navGrowth', show: can('crm.view') },
+    { page: 'inventory', label: 'navInventory', show: can('inventory.view') },
+    { page: 'team', label: 'navTeam', show: true },
     { page: 'lab', label: 'navLab', show: can('lab.view') || can('lab.costs') },
     { page: 'reports', label: 'navReports', show: can('patients.medical') || can('reports.view') },
     { page: 'library', label: 'navLibrary', show: me?.role !== 'accountant' },
@@ -247,6 +251,8 @@ export default function App() {
                 {can('appointments.view') && <ReceptionPanel me={me} go={go} reloadKey={reloadKey} />}
                 <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />
               </>)}
+            {page === 'inventory' && can('inventory.view') && <InventoryPage me={me} />}
+            {page === 'team' && <TeamPage me={me} />}
             {page === 'growth' && can('crm.view') && <GrowthPage key={growthTab ?? ''} me={me} rooms={rooms} onOpenPatient={openPatient} initialTab={growthTab ?? undefined} />}
             {page === 'finance' && can('finance.view') && <FinancePage key={financeTab ?? ''} me={me} onOpenPatient={openPatient} initialTab={financeTab ?? undefined} />}
             {page === 'today' && <TodayPage me={me} rooms={rooms} reloadKey={reloadKey} onOpenPatient={openPatient} />}

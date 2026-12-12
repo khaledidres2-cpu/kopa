@@ -170,6 +170,18 @@ def workspace(user: User = Depends(current_user), db: Session = Depends(get_db))
         out["crm"] = {"booking_requests": reqs, "leads_due": [{"id": i, "name": n} for i, n in follow],
                       "rating_avg": round(float(stars[0]), 2) if stars[0] is not None else None, "ratings": stars[1]}
 
+    # ---- operations: stock alerts (inventory.view), my open tasks, my attendance today ----
+    if can("inventory.view"):
+        from app.routers.operations import inventory_alerts
+        out["inventory"] = inventory_alerts(db, user)
+    from app.models import Attendance, StaffTask
+    mine = list(db.execute(select(StaffTask.id, StaffTask.title, StaffTask.due_on, StaffTask.priority).where(
+        StaffTask.tenant_id == t, StaffTask.assignee_id == user.id, StaffTask.status == "open")
+        .order_by(StaffTask.due_on.is_(None), StaffTask.due_on).limit(20)).all())
+    out["my_tasks"] = [{"id": i, "title": ti, "due_on": d.isoformat() if d else None, "priority": pr} for i, ti, d, pr in mine]
+    att = db.scalar(select(Attendance).where(Attendance.tenant_id == t, Attendance.user_id == user.id, Attendance.day == today))
+    out["attendance"] = {"checked_in": bool(att and att.check_in), "checked_out": bool(att and att.check_out)}
+
     # ---- latest actions (owner: whole clinic; others: their own) ----
     acts = select(AuditLog).where(AuditLog.tenant_id == t, AuditLog.action.notlike("%.view"), AuditLog.action != "timeline.view")
     if user.role != OWNER:

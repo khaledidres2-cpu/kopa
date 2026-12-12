@@ -13,6 +13,7 @@ import LabCenter from './lab/LabCenter';
 import { AllergyBanner, AttachmentsTab } from './patient/PatientFilePage';
 import PrescriptionsTab from './patient/PrescriptionsTab';
 import PlansTab from './plans/PlansTab';
+import { AttendanceButton } from './ops/TeamPage';
 import { Card, Icon, Kpi, SidePanel, WsHeader, type IconName } from './workspace/Kit';
 
 const POLL_MS = 5000;
@@ -86,7 +87,7 @@ export default function DoctorPage({ me, rooms, onOpenPatient }: { me: Me; rooms
 
   return (
     <div className="studio">
-      <WsHeader title={t('csTitle')} sub={`${room ? `${t('myRoom')}: ${room.name} · ` : ''}${me.full_name} · ${fmtDay.format(new Date())}`} />
+      <WsHeader title={t('csTitle')} sub={`${room ? `${t('myRoom')}: ${room.name} · ` : ''}${me.full_name} · ${fmtDay.format(new Date())}`}><AttendanceButton tz={me.timezone} /></WsHeader>
       {!me.room_id && <p className="warning">{t('noRoomAssigned')}</p>}
       {error && <p role="alert" className="alert">{error}</p>}
 

@@ -332,6 +332,8 @@ def complete_with_chart(db: Session, item: TreatmentItem, user: User, now: datet
         f.appointment_id = appointment_id or f.appointment_id
         resolved = after_completion(db, f, user, now)
     complete_item(db, item, user, now, appointment_id)
+    from app.routers.operations import consume_for_procedure   # supplies come off the stock automatically
+    consume_for_procedure(db, user, item)
     return resolved
 
 

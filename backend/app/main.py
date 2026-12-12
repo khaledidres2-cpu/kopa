@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 import os
 
 from app.config import load_settings, normalize_origin
-from app.routers import (admin, crm, finance, appointments, chart, library, plans, audit_log, auth, clinic, commissions, display, patient_file, patients,
+from app.routers import (admin, crm, finance, operations, appointments, chart, library, plans, audit_log, auth, clinic, commissions, display, patient_file, patients,
                          prescriptions, lab, clinical_charts, records, insights, workspace, rooms, services, users)
 
 
@@ -33,7 +33,7 @@ def create_app(database_url: str | None = None, secure_cookies: bool | None = No
         return await call_next(request)
 
     for module in (auth, rooms, patients, patient_file, appointments, audit_log, users, clinic, services, commissions,
-                   display, admin, chart, library, plans, prescriptions, lab, clinical_charts, records, insights, workspace, finance, crm):
+                   display, admin, chart, library, plans, prescriptions, lab, clinical_charts, records, insights, workspace, finance, crm, operations):
         app.include_router(module.router)
     if serve_static:
         from app.static_site import find_static_dir, serve_interface

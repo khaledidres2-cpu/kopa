@@ -6,6 +6,7 @@ import { roleLabel, useLang, type TextKey } from '../../i18n';
 import { zoned, minutesToHHMM } from '../../lib/clinicTime';
 import type { Me } from '../../types';
 import { useMoney } from '../finance/shared';
+import { AttendanceButton } from '../ops/TeamPage';
 import { Card, Icon, Kpi, RecentActions, SidePanel, WsHeader, type IconName } from './Kit';
 
 type Row = { patient_id: number; patient_name: string; title: string };
@@ -22,11 +23,14 @@ export type Workspace = {
   plans_waiting?: number; plans_waiting_list?: (Row & { since: string })[];
   clinic?: { patients: number; new_today: number; staff: Record<string, number>; storage_used: number; storage_quota: number; subscription_until: string | null };
   recent: { action: string; by: string; at: string }[];
+  inventory?: Record<'low' | 'expiring' | 'expired' | 'shortage', { id: number; name: string; stock: string; unit: string }[]>;
+  my_tasks?: { id: number; title: string; due_on: string | null; priority: string }[];
+  attendance?: { checked_in: boolean; checked_out: boolean };
   crm?: { booking_requests: number; leads_due: { id: number; name: string }[]; rating_avg: number | null; ratings: number };
   finance?: { collected_today: string; payments_today: number; pending_count: number; pending_sum: string; overdue_installments: number };
 };
 export type Go = {
-  page: (p: 'calendar' | 'patients' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'library') => void;
+  page: (p: 'calendar' | 'patients' | 'lab' | 'reports' | 'users' | 'permissions' | 'settings' | 'library' | 'inventory' | 'team') => void;
   patient: (id: number, tab?: string) => void;
   lab: (id: number) => void;
   finance: (tab?: string) => void;
@@ -96,12 +100,15 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
   if (usedPct >= 80) alerts.push({ icon: 'files', tone: 'warn', text: t('wsAlertStorage').replace('{n}', String(usedPct)), open: () => go.page('settings') });
   if (ws.finance?.pending_count) alerts.push({ icon: 'shield', tone: 'warn', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
   if (ws.finance?.overdue_installments) alerts.push({ icon: 'calendar', tone: 'warn', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
+  const inv = ws.inventory;
+  if (inv && (inv.low.length || inv.expired.length)) alerts.push({ icon: 'grid', tone: 'bad', text: t('wsAlertStock').replace('{n}', String(inv.low.length + inv.expired.length)), open: () => go.page('inventory') });
+  if (inv?.expiring.length) alerts.push({ icon: 'clock', tone: 'warn', text: t('wsAlertExpiring').replace('{n}', String(inv.expiring.length)), open: () => go.page('inventory') });
   if (ws.crm?.booking_requests) alerts.push({ icon: 'calendar', tone: 'warn', text: t('wsAlertRequests').replace('{n}', String(ws.crm.booking_requests)), open: () => go.growth('requests') });
   if (ws.rooms.some((r) => !r.doctor)) alerts.push({ icon: 'room', tone: 'info', text: t('wsAlertRoomNoDoctor'), open: () => go.page('users') });
 
   return (
     <div className="kw-page">
-      <WsHeader title={t('wsOwnerTitle')} sub={`${me.clinic} · ${fmtDay.format(new Date())}`} />
+      <WsHeader title={t('wsOwnerTitle')} sub={`${me.clinic} · ${fmtDay.format(new Date())}`}><AttendanceButton tz={me.timezone} /></WsHeader>
       <div className="kw-kpis">
         <Kpi icon="patients" label={t('wsKpiPatients')} value={c.patients} onClick={() => go.page('patients')} />
         <Kpi icon="newPatient" label={t('wsKpiNewToday')} value={c.new_today} onClick={() => go.page('patients')} />
@@ -122,6 +129,7 @@ export function OwnerHome({ me, go }: { me: Me; go: Go }) {
           ))}</ul>
         </Card>
         <RoomsCard ws={ws} />
+        <MyWorkCards ws={ws} go={go} />
         <Card icon="doctor" title={t('wsDoctors')} count={ws.doctors?.length} empty={ws.doctors?.length ? false : t('wsNoDoctors')}>
           <ul className="kw-list">{ws.doctors?.map((d) => (
             <li key={d.id}><span className={`dot ${d.in_room ? 'busy' : 'free'}`} /> <strong>{d.name}</strong>
@@ -168,7 +176,7 @@ export function ReceptionPanel({ me, go, reloadKey }: { me: Me; go: Go; reloadKe
   const { ws } = useWorkspace(reloadKey);
   return (
     <div className="kw-page reception-kw">
-      <WsHeader title={t('wsReceptionTitle')} />
+      <WsHeader title={t('wsReceptionTitle')}><AttendanceButton tz={me.timezone} /></WsHeader>
       {ws && (
         <div className="kw-grid three">
           <Card icon="consents" title={t('wsConsents')} count={ws.consents?.length ?? 0} empty={ws.consents?.length ? false : t('wsNoConsents')}>
@@ -177,6 +185,7 @@ export function ReceptionPanel({ me, go, reloadKey }: { me: Me; go: Go; reloadKe
           <Card icon="clock" title={t('wsFollowups')} count={ws.followups?.length ?? 0} empty={ws.followups?.length ? false : t('wsNoFollowups')}>
             <Rows rows={ws.followups ?? []} onOpen={(r) => go.patient(r.patient_id)} meta={(r) => (r as Row & { due: string }).due} />
           </Card>
+          <MyWorkCards ws={ws} go={go} />
           {ws.crm && (
             <Card icon="calendar" title={t('crmRequests')} count={ws.crm.booking_requests} empty={ws.crm.booking_requests ? false : t('crmNoRequests')}
               action={ws.crm.booking_requests ? { label: t('csOpen'), onClick: () => go.growth('requests') } : undefined}>
@@ -211,7 +220,7 @@ export function AssistantHome({ me, go }: { me: Me; go: Go }) {
   const time = (iso: string) => minutesToHHMM(zoned(iso, me.timezone).minutes);
   return (
     <div className="kw-page">
-      <WsHeader title={t('wsAssistantTitle')} sub={me.full_name} />
+      <WsHeader title={t('wsAssistantTitle')} sub={me.full_name}><AttendanceButton tz={me.timezone} /></WsHeader>
       <div className="kw-kpis">
         <Kpi icon="calendar" label={t('csKpiToday')} value={ws.visits.total} onClick={() => go.page('calendar')} />
         <Kpi icon="clock" label={t('waiting')} value={ws.visits.waiting} />
@@ -244,6 +253,7 @@ export function AssistantHome({ me, go }: { me: Me; go: Go }) {
           </Card>
         )}
         <RoomsCard ws={ws} />
+        <MyWorkCards ws={ws} go={go} />
         <RecentActions rows={ws.recent} />
       </div>
     </div>
@@ -266,6 +276,9 @@ export function NotificationBell({ me, go, reloadKey }: { me: Me; go: Go; reload
     notes.push({ key: 'fv', icon: 'shield', text: t('wsAlertTransfers').replace('{n}', String(ws.finance.pending_count)), open: () => go.finance('verify') });
   if (ws?.finance?.overdue_installments)
     notes.push({ key: 'fi', icon: 'calendar', text: t('wsAlertInstallments').replace('{n}', String(ws.finance.overdue_installments)), open: () => go.finance('installments') });
+  ws?.my_tasks?.forEach((x) => notes.push({ key: `t${x.id}`, icon: 'tasks', text: `${t('wsMyTasks')}: ${x.title}`, open: () => go.page('team') }));
+  if (ws?.inventory && (ws.inventory.low.length || ws.inventory.expired.length))
+    notes.push({ key: 'st', icon: 'grid', text: t('wsAlertStock').replace('{n}', String(ws.inventory.low.length + ws.inventory.expired.length)), open: () => go.page('inventory') });
   if (ws?.crm?.booking_requests) notes.push({ key: 'br', icon: 'calendar', text: t('wsAlertRequests').replace('{n}', String(ws.crm.booking_requests)), open: () => go.growth('requests') });
   if (ws?.crm?.leads_due.length) notes.push({ key: 'ld', icon: 'patients', text: `${t('wsLeadsDue')}: ${ws.crm.leads_due.length}`, open: () => go.growth('leads') });
   if (me.role !== 'owner') ws?.plans_waiting_list?.forEach((r, i) => notes.push({ key: `p${i}`, icon: 'plans', text: `${t('csKpiPlansWaiting')}: ${r.patient_name}`, open: () => go.patient(r.patient_id, 'plans') }));
@@ -297,7 +310,7 @@ export function AccountantHome({ me, go }: { me: Me; go: Go }) {
   const can = (p: string) => me.permissions.includes(p as never);
   return (
     <div className="kw-page">
-      <WsHeader title={t('wsAccountantTitle')} sub={me.full_name} />
+      <WsHeader title={t('wsAccountantTitle')} sub={me.full_name}><AttendanceButton tz={me.timezone} /></WsHeader>
       {f && (
         <div className="kw-kpis">
           <Kpi icon="done" label={t('finCollectedToday')} value={money(f.collected_today)} tone="good" onClick={can('finance.reports') ? () => go.finance('daily') : undefined} />
@@ -317,8 +330,33 @@ export function AccountantHome({ me, go }: { me: Me; go: Go }) {
             {can('lab.costs') && <button className="btn small" onClick={() => go.page('lab')}><Icon name="lab" size={15} /> {t('navLab')}</button>}
           </div>
         </Card>
+        <MyWorkCards ws={ws} go={go} />
         <RecentActions rows={ws.recent} />
       </div>
     </div>
+  );
+}
+
+/** Shared by every home: my open tasks (and stock alerts when the person may see stock). */
+export function MyWorkCards({ ws, go }: { ws: Workspace; go: Go }) {
+  const { t } = useLang();
+  const inv = ws.inventory;
+  const stock = inv ? [...inv.expired, ...inv.low, ...inv.expiring] : [];
+  return (
+    <>
+      <Card icon="tasks" title={t('wsMyTasks')} count={ws.my_tasks?.length ?? 0} empty={ws.my_tasks?.length ? false : t('teamNoTasks')}
+        action={{ label: t('csOpen'), onClick: () => go.page('team') }}>
+        <ul className="kw-list">{ws.my_tasks?.map((x) => <li key={x.id}>{x.priority === 'high' && <span className="badge urgent">!</span>} {x.title}
+          {x.due_on && <span className="muted small num"> · {x.due_on}</span>}</li>)}</ul>
+      </Card>
+      {inv && (
+        <Card icon="grid" title={t('wsStock')} count={stock.length} empty={stock.length ? false : t('wsStockOk')} action={{ label: t('csOpen'), onClick: () => go.page('inventory') }}>
+          <ul className="kw-list">{[...new Map(stock.map((x) => [x.id, x])).values()].slice(0, 8).map((x) => (
+            <li key={x.id}>{x.name} · <span className="num">{Number(x.stock)}</span> {x.unit}
+              {inv.expired.some((e) => e.id === x.id) ? <span className="badge inv-expired">{t('inv_expired')}</span>
+                : inv.expiring.some((e) => e.id === x.id) ? <span className="badge inv-expiring">{t('inv_expiring')}</span> : <span className="badge inv-low">{t('inv_low')}</span>}</li>))}</ul>
+        </Card>
+      )}
+    </>
   );
 }

@@ -1109,3 +1109,10 @@ li.voided { opacity: .55; text-decoration: line-through; }
 @media (max-width: 700px) { .kanban { grid-template-columns: repeat(6, 78vw); } }
 .kanban { grid-template-columns: repeat(6, minmax(140px, 1fr)); }
 .kanban-col .count { background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 12px; min-width: 0; height: auto; }
+/* ---- Operations (Phase 5) ---- */
+.badge.inv-low, .badge.inv-expired { background: #fef3f2; color: var(--danger); }
+.badge.inv-running_out, .badge.inv-expiring, .badge.inv-shortage { background: var(--warn-bg); color: #93610b; }
+.dark .badge.inv-low, .dark .badge.inv-expired { background: #3b1a17; }
+.inv-form { border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+.att-btn { display: inline-flex; align-items: center; gap: 8px; }
+.kw-list .due, .row .due { color: var(--danger); font-weight: 600; }

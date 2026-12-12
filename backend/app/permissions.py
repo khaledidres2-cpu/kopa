@@ -35,20 +35,27 @@ CATALOG = (
     "finance.expenses",    # record clinic expenses
     "crm.view",            # leads board, recall list, online booking requests, ratings
     "crm.manage",          # add/move leads, log contacts, confirm online booking requests
+    "inventory.view",      # see stock, batches, expiry, alerts
+    "inventory.manage",    # receive, use, adjust stock; items and procedure supplies
+    "tasks.manage",        # give tasks to other staff (everyone sees and closes their own)
+    "attendance.view",     # see everyone's attendance (each person always sees their own)
     "audit.view",          # read the activity log
 )
 CONFIGURABLE_ROLES = (DOCTOR, RECEPTION, ASSISTANT, ACCOUNTANT)
 
 DEFAULTS: dict[str, set[str]] = {
     DOCTOR: {"patients.view", "patients.edit", "patients.medical", "patients.medical.edit", "attachments.upload",
-             "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage", "reports.view"},
+             "appointments.view", "clinical.edit", "library.edit", "lab.view", "lab.manage", "reports.view",
+             "inventory.view"},
     # Reception usually fills the intake form, so it may record medical history by default.
     RECEPTION: {"patients.view", "patients.create", "patients.edit", "patients.medical", "patients.medical.edit",
                 "attachments.upload", "appointments.view", "appointments.book", "appointments.flow", "lab.view", "lab.manage",
-                "finance.view", "finance.bill", "crm.view", "crm.manage"},
-    ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view", "lab.view", "lab.manage"},
+                "finance.view", "finance.bill", "crm.view", "crm.manage",
+                "inventory.view", "tasks.manage"},
+    ASSISTANT: {"patients.view", "patients.medical", "attachments.upload", "appointments.view", "lab.view", "lab.manage",
+                "inventory.view", "inventory.manage"},
     ACCOUNTANT: {"patients.view", "lab.costs", "finance.view", "finance.bill", "finance.verify", "finance.reports",
-                 "finance.expenses"},
+                 "finance.expenses", "inventory.view"},
 }
 
 # Doctors and assistants only ever see their own appointments/patients, whatever is granted.
